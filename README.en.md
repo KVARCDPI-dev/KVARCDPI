@@ -37,6 +37,11 @@ driver. It is open source and LGPL-3.0 licensed, signed by its author, but some 
 products classify it as PUP. Add the install directory to your AV exclusions only if
 you trust this binary.
 
+**Windows says "Windows protected your PC".** The EXE is not code-signed (an EV
+certificate is paid, this project does not use one). Click **More info → Run anyway**,
+or right-click the downloaded ZIP → **Properties → Unblock → OK** before extracting.
+A trusted signature would remove the warning; it cannot be obtained for free.
+
 **Why does YouTube still load slowly?** Open it in a fresh tab after enabling the
 bypass; existing connections were established before the engine started. Also make
 sure no other VPN/proxy (for example Happ/xray) is active at the same time.
