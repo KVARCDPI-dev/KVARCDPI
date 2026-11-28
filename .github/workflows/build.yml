@@ -1,0 +1,46 @@
+name: build
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --release --workspace
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Verify runtime files
+        shell: pwsh
+        run: |
+          $required = @(
+            'target/release/dpi-bypass.exe',
+            'target/release/WinDivert.dll',
+            'target/release/WinDivert64.sys'
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) { throw "Missing $f" }
+          }
+          Get-FileHash target/release/dpi-bypass.exe -Algorithm SHA256
