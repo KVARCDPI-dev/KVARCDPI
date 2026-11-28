@@ -1,0 +1,24 @@
+# Build output
+/target/
+/dist/*.exe
+/dist/*.dll
+/dist/*.sys
+*.zip
+*.7z
+
+# Logs and temporary diagnostics
+*.log
+installer/install.log
+tools/dump*.txt
+tools/*.out
+*.tmp
+
+# Local backups made during development
+/_before_*/
+/.vscode/
+/.idea/
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store

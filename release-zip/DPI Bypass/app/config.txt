@@ -1,0 +1,10 @@
+# DPI Bypass config
+version=2
+strategy=frag
+block_quic=true
+dns_doh=true
+frag_size=40
+split_delay_ms=0
+fake_hello=false
+debug=false
+sni_filter=

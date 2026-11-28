@@ -1,0 +1,8 @@
+[package]
+name = "dpi-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "dpi_core"
+path = "src/lib.rs"
