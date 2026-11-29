@@ -8,8 +8,13 @@ Set-Content -Path $log -Value '=== KVARCDPI install ==='
 try {
     if (-not (Test-Path (Join-Path $src 'dpi-bypass.exe'))) { throw 'Не найден dpi-bypass.exe' }
 
+    $packageRoot = Split-Path -Parent $src
+    $icoSource = Join-Path $packageRoot 'KVARCDPI.ico'
+    if (-not (Test-Path -LiteralPath $icoSource)) { throw 'Не найден KVARCDPI.ico' }
+
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Copy-Item -Path (Join-Path $src '*') -Destination $dst -Force -Recurse
+    Copy-Item -LiteralPath $icoSource -Destination (Join-Path $dst 'KVARCDPI.ico') -Force
     L 'files copied'
 
     $wsh = New-Object -ComObject WScript.Shell
@@ -28,7 +33,7 @@ try {
         $sc = $wsh.CreateShortcut($lnk)
         $sc.TargetPath = Join-Path $dst 'dpi-bypass.exe'
         $sc.WorkingDirectory = $dst
-        $sc.IconLocation = (Join-Path $dst 'dpi-bypass.exe') + ',0'
+        $sc.IconLocation = (Join-Path $dst 'KVARCDPI.ico') + ',0'
         $sc.Description = 'KVARCDPI'
         $sc.Save()
         L "shortcut: $lnk"
