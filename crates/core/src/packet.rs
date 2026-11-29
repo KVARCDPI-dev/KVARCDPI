@@ -153,8 +153,7 @@ pub struct HelloScan {
 /// Сканирует накопленный TLS-поток: сколько ещё нужно байт и где SNI.
 ///
 /// Работает с потоком, а не с пакетом: ClientHello часто не помещается в один
-/// TCP-сегмент, и SNI оказывается во втором — именно из-за этого старый
-/// код не находил SNI и пропускал handshake без изменений.
+/// TCP-сегмент, и SNI может оказаться во втором.
 pub fn scan_hello(buf: &[u8]) -> Option<HelloScan> {
     if buf.len() < 5 || !looks_like_tls(buf) {
         return None;

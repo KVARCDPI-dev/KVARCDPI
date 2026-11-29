@@ -301,7 +301,6 @@ fn dot(ui: &mut egui::Ui, color: Color32, size: f32) {
     ui.painter().circle_filled(rect.center(), size / 2.0, color);
 }
 
-/// Главная кнопка — сдержанный акцент без свечения.
 fn primary_button(
     ui: &mut egui::Ui,
     text: &str,
@@ -388,7 +387,6 @@ fn draw_crystal(
     let p = ui.painter();
 
     // Мягкий ореол: несколько концентрических кругов с падающей прозрачностью.
-    // Это не неон — просто мягкий свет вокруг камня.
     let glow_strength = if active { 1.0 } else { 0.55 };
     for i in 0..7 {
         let t = i as f32 / 6.0;
@@ -1291,7 +1289,7 @@ fn main() {
     );
 }
 
-/// Именованный мьютекс не даёт запустить вторую копию движока.
+/// Именованный мьютекс не даёт запустить вторую копию движка.
 /// Хендл намеренно не закрывается — живёт до выхода процесса.
 unsafe fn single_instance() -> bool {
     let name: Vec<u16> = "DpiBypassSingleInstance\0".encode_utf16().collect();
