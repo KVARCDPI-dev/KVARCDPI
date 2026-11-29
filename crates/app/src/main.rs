@@ -10,24 +10,44 @@ use std::{
 
 use dpi_core::config::{Config, Strategy};
 use dpi_engine::{run_url_check, Engine, UrlCheckReport};
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, Color32, RichText, Stroke, StrokeKind};
 use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
+    Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
     System::Threading::CreateMutexW,
     UI::Shell::ShellExecuteW,
 };
 
-const BG: Color32 = Color32::from_rgb(10, 11, 10);
-const CARD: Color32 = Color32::from_rgb(19, 21, 20);
-const CARD_ALT: Color32 = Color32::from_rgb(27, 30, 28);
-const BORDER: Color32 = Color32::from_rgb(49, 55, 51);
-const TEXT: Color32 = Color32::from_rgb(242, 244, 239);
-const MUTED: Color32 = Color32::from_rgb(153, 160, 152);
-const CYAN: Color32 = Color32::from_rgb(164, 235, 189);
-const MINT: Color32 = Color32::from_rgb(111, 216, 154);
-const VIOLET: Color32 = Color32::from_rgb(190, 165, 229);
-const GOLD: Color32 = Color32::from_rgb(238, 197, 126);
-const RED: Color32 = Color32::from_rgb(241, 112, 117);
+// ─── Палитра ──────────────────────────────────────────────────────────────────
+// Глубокий тёмный фон, слоистые поверхности и один сдержанный акцент.
+// Никакого неона: свечение только мягкое, вокруг кристалла.
+
+const BG: Color32 = Color32::from_rgb(9, 11, 11);
+const SURFACE: Color32 = Color32::from_rgb(17, 20, 19);
+const SURFACE_2: Color32 = Color32::from_rgb(23, 27, 25);
+const SURFACE_3: Color32 = Color32::from_rgb(29, 34, 31);
+const TEXT: Color32 = Color32::from_rgb(232, 236, 233);
+const TEXT_DIM: Color32 = Color32::from_rgb(154, 163, 157);
+const TEXT_FAINT: Color32 = Color32::from_rgb(112, 121, 115);
+
+const JADE: Color32 = Color32::from_rgb(116, 190, 154);
+const JADE_DEEP: Color32 = Color32::from_rgb(38, 86, 63);
+const JADE_DARK: Color32 = Color32::from_rgb(26, 58, 44);
+const STEEL: Color32 = Color32::from_rgb(139, 166, 188);
+const AMBER: Color32 = Color32::from_rgb(196, 160, 106);
+const RUST: Color32 = Color32::from_rgb(190, 116, 108);
+
+const RAIL_WIDTH: f32 = 218.0;
+const CONTENT_MAX: f32 = 880.0;
+
+/// Волосяная рамка карточки.
+fn hairline() -> Color32 {
+    Color32::from_white_alpha(16)
+}
+
+/// Ещё тоньше — для разделителей внутри карточек.
+fn hairline_soft() -> Color32 {
+    Color32::from_white_alpha(9)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -35,6 +55,59 @@ enum Page {
     Check,
     Settings,
     About,
+}
+
+impl Page {
+    /// Разбор страницы из аргумента командной строки: `--page=check`.
+    fn parse(arg: &str) -> Option<Self> {
+        match arg.trim().to_ascii_lowercase().as_str() {
+            "overview" | "main" | "home" => Some(Page::Overview),
+            "check" | "test" => Some(Page::Check),
+            "settings" | "options" => Some(Page::Settings),
+            "about" => Some(Page::About),
+            _ => None,
+        }
+    }
+    fn title(self) -> &'static str {
+        match self {
+            Page::Overview => "Главная",
+            Page::Check => "Проверка сайта",
+            Page::Settings => "Настройки",
+            Page::About => "О программе",
+        }
+    }
+
+    fn subtitle(self) -> &'static str {
+        match self {
+            Page::Overview => "Обход блокировок по SNI и DNS — состояние и статистика",
+            Page::Check => "Проверим, отвечает ли сайт через текущий маршрут",
+            Page::Settings => "Стратегия обхода, DNS и параметры нарезки",
+            Page::About => "Как работает KVARCDPI и чего от него ждать",
+        }
+    }
+}
+
+/// Снимок статистики движка для панели на главной.
+struct LiveStats {
+    packets: u64,
+    split: u64,
+    dns: u64,
+    dropped: u64,
+    uptime: u64,
+    pps: u64,
+}
+
+impl Default for LiveStats {
+    fn default() -> Self {
+        Self {
+            packets: 0,
+            split: 0,
+            dns: 0,
+            dropped: 0,
+            uptime: 0,
+            pps: 0,
+        }
+    }
 }
 
 struct App {
@@ -50,6 +123,7 @@ struct App {
     check_rx: Option<Receiver<UrlCheckReport>>,
     check_running: bool,
     check_report: Option<UrlCheckReport>,
+    stats: LiveStats,
 }
 
 impl App {
@@ -89,6 +163,12 @@ impl App {
             }
         }
 
+        // Открыть сразу нужную вкладку: --page=check
+        let page = env::args()
+            .find_map(|a| a.strip_prefix("--page=").map(|s| s.to_string()))
+            .and_then(|s| Page::parse(&s))
+            .unwrap_or(Page::Overview);
+
         Self {
             cfg,
             config_path,
@@ -97,17 +177,19 @@ impl App {
             time: 0.0,
             logo_texture,
             crystal_texture,
-            page: Page::Overview,
+            page,
             service_url: "https://www.youtube.com/".to_string(),
             check_rx: None,
             check_running: false,
             check_report: None,
+            stats: LiveStats::default(),
         }
     }
 
     fn toggle(&mut self) {
         if self.engine.take().is_some() {
             self.status = "Обход выключен".to_string();
+            self.stats = LiveStats::default();
             return;
         }
         match Engine::start(self.cfg.clone()) {
@@ -142,7 +224,8 @@ impl App {
     }
 
     fn poll(&mut self, dt: f32) {
-        self.time = (self.time + dt) % 10000.0;
+        self.time = (self.time + dt) % 100000.0;
+
         let received = match self.check_rx.as_ref().map(|rx| rx.try_recv()) {
             Some(Ok(report)) => Some(Some(report)),
             Some(Err(TryRecvError::Disconnected)) => Some(None),
@@ -154,58 +237,146 @@ impl App {
             self.check_report = result;
         }
 
+        if let Some(engine) = &self.engine {
+            let (s, secs) = engine.stats();
+            self.stats = LiveStats {
+                packets: s.packets,
+                split: s.modified,
+                dns: s.dns_ok + s.dns_cached,
+                dropped: s.dropped,
+                uptime: secs,
+                pps: if secs > 0 { s.packets / secs } else { 0 },
+            };
+        }
     }
 }
 
-fn glass(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame {
-        inner_margin: egui::Margin::same(20),
-        corner_radius: 22.0.into(),
-        fill: CARD,
-        stroke: Stroke::new(1.0, BORDER),
+// ─── Базовые элементы ─────────────────────────────────────────────────────────
+
+/// Карточка: слоистая поверхность, волосяная рамка и мягкая тень.
+fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let inner = egui::Frame {
+        inner_margin: egui::Margin::symmetric(20, 18),
+        corner_radius: 16.0.into(),
+        fill: SURFACE,
+        stroke: Stroke::new(1.0, hairline()),
         shadow: egui::Shadow {
-            offset: [0, 8],
-            blur: 20,
+            offset: [0, 10],
+            blur: 26,
             spread: 0,
-            color: Color32::from_black_alpha(100),
+            color: Color32::from_black_alpha(96),
         },
         ..Default::default()
     }
     .show(ui, add);
+
+    // Верхняя кромка — тонкий блик, как на стекле.
+    let rect = inner.response.rect;
+    let width = (rect.width() * 0.40).min(240.0);
+    ui.painter().rect_stroke(
+        egui::Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.top() + 0.5),
+            egui::vec2(width, 1.0),
+        ),
+        1.0,
+        Stroke::new(1.0, Color32::from_white_alpha(20)),
+        StrokeKind::Middle,
+    );
 }
 
-fn pill_button(ui: &mut egui::Ui, label: &str, fill: Color32, width: f32, height: f32) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(label).size(13.0).strong().color(TEXT))
+/// Заголовок раздела: мелкие прописные с разрядкой.
+fn label(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(10.0)
+            .strong()
+            .color(TEXT_FAINT)
+            .extra_letter_spacing(1.4),
+    );
+}
+
+/// Точка-индикатор состояния.
+fn dot(ui: &mut egui::Ui, color: Color32, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    ui.painter().circle_filled(rect.center(), size / 2.0, color);
+}
+
+/// Главная кнопка — сдержанный акцент без свечения.
+fn primary_button(
+    ui: &mut egui::Ui,
+    text: &str,
+    enabled: bool,
+    height: f32,
+    width: f32,
+) -> egui::Response {
+    let fill = if enabled { JADE_DEEP } else { SURFACE_2 };
+    let stroke = if enabled {
+        Stroke::new(1.0, Color32::from_rgb(72, 132, 104))
+    } else {
+        Stroke::new(1.0, hairline())
+    };
+    let color = if enabled { TEXT } else { TEXT_FAINT };
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(text).size(13.0).strong().color(color))
             .fill(fill)
-            .stroke(Stroke::new(1.0, Color32::from_white_alpha(50)))
+            .stroke(stroke)
             .corner_radius(height / 2.0)
             .min_size(egui::vec2(width, height)),
     )
 }
 
-fn nav_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    let fill = if selected { Color32::from_rgb(32, 54, 39) } else { CARD };
-    let color = if selected { CYAN } else { MUTED };
-    ui.add(
-        egui::Button::new(RichText::new(label).size(11.0).strong().color(color))
-            .fill(fill)
-            .stroke(Stroke::new(1.0, if selected { Color32::from_rgb(75, 119, 83) } else { BORDER }))
-            .corner_radius(16.0)
-            .min_size(egui::vec2(94.0, 38.0)),
-    )
-}
-
-fn draw_logo(ui: &mut egui::Ui, center: egui::Pos2, side: f32, texture: &egui::TextureHandle) {
-    let rect = egui::Rect::from_center_size(center, egui::vec2(side, side));
-    ui.painter().image(
-        texture.id(),
-        rect,
-        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
+/// Пункт навигации в боковой колонке.
+fn nav_item(ui: &mut egui::Ui, text: &str, active: bool) -> bool {
+    let text_color = if active { TEXT } else { TEXT_DIM };
+    let response = ui.add(
+        egui::Button::new(
+            RichText::new(text)
+                .size(12.5)
+                .color(text_color)
+                .extra_letter_spacing(0.3),
+        )
+        .fill(if active {
+            SURFACE_2
+        } else {
+            Color32::TRANSPARENT
+        })
+        .stroke(Stroke::NONE)
+        .corner_radius(10.0)
+        .min_size(egui::vec2(RAIL_WIDTH - 40.0, 40.0)),
     );
+    if active {
+        // Активный маркер слева.
+        let rect = response.rect;
+        ui.painter().rect_filled(
+            egui::Rect::from_center_size(
+                egui::pos2(rect.left() + 3.0, rect.center().y),
+                egui::vec2(3.0, 18.0),
+            ),
+            2.0,
+            JADE,
+        );
+    }
+    response.clicked()
 }
 
+/// Строка показателя: подпись слева, значение справа.
+fn stat_row(ui: &mut egui::Ui, name: &str, value: String, accent: Option<Color32>) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(name).size(11.5).color(TEXT_DIM));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(accent) = accent {
+                dot(ui, accent, 6.0);
+                ui.add_space(7.0);
+            }
+            ui.label(RichText::new(value).size(12.5).strong().color(TEXT));
+        });
+    });
+}
+
+// ─── Кристалл ─────────────────────────────────────────────────────────────────
+
+/// Кристалл с мягким ореолом и медленной орбитой.
 fn draw_crystal(
     ui: &mut egui::Ui,
     center: egui::Pos2,
@@ -216,161 +387,699 @@ fn draw_crystal(
 ) {
     let p = ui.painter();
 
-    // Сам кристалл стоит неподвижно.
-    let rect = egui::Rect::from_center_size(center, egui::vec2(side, side));
-    p.image(
-        texture.id(),
-        rect,
-        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
+    // Мягкий ореол: несколько концентрических кругов с падающей прозрачностью.
+    // Это не неон — просто мягкий свет вокруг камня.
+    let glow_strength = if active { 1.0 } else { 0.55 };
+    for i in 0..7 {
+        let t = i as f32 / 6.0;
+        let radius = side * (0.30 + t * 0.34);
+        let alpha = (13.0 * (1.0 - t) * glow_strength) as u8;
+        p.circle_filled(
+            center,
+            radius,
+            Color32::from_rgba_unmultiplied(126, 196, 160, alpha),
+        );
+    }
+
+    // Тень-«пол» под кристаллом.
+    p.rect_filled(
+        egui::Rect::from_center_size(
+            egui::pos2(center.x, center.y + side * 0.40),
+            egui::vec2(side * 0.52, side * 0.07),
+        ),
+        side * 0.035,
+        Color32::from_black_alpha(120),
     );
 
-    // Вокруг — вращающаяся тонкая орбита из точек с бегущим бликом.
-    let radius = side * 0.60;
-    let speed = if active { 0.42 } else { 0.24 };
+    // Орбита: одно кольцо и медленно бегущая точка с подсветкой.
+    let radius = side * 0.56;
+    let speed = if active { 0.30 } else { 0.13 };
     let rotation = time * speed;
-
     p.circle_stroke(
         center,
         radius,
-        Stroke::new(1.0, Color32::from_white_alpha(if active { 52 } else { 34 })),
-    );
-    p.circle_stroke(
-        center,
-        radius - 7.0,
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
+        Stroke::new(1.0, Color32::from_white_alpha(if active { 22 } else { 13 })),
     );
 
-    const DOTS: usize = 40;
+    const DOTS: usize = 34;
     for i in 0..DOTS {
         let base = i as f32 * std::f32::consts::TAU / DOTS as f32;
         let angle = base + rotation;
-        // Яркая «голова» пробегает по орбите, остальные точки мерцают слабо.
-        let head = (0.5 + 0.5 * base.cos()).powi(6);
-        let shimmer = 0.5 + 0.5 * (base * 3.0 + rotation * 0.5).sin();
-        let alpha = (28.0 + 175.0 * head + 22.0 * shimmer) as u8;
-        let dot_radius = 1.4 + 1.5 * head;
-        let r = radius + (base * 2.0).sin() * 2.0;
+        let head = (0.5 + 0.5 * base.cos()).powi(8);
+        let alpha = (16.0 + 120.0 * head) as u8;
+        let r = radius + (base * 2.0).sin() * 1.6;
         p.circle_filled(
             center + egui::vec2(angle.cos() * r, angle.sin() * r),
-            dot_radius,
+            1.1 + 1.0 * head,
             Color32::from_white_alpha(alpha),
         );
     }
 
-    // Четыре маленьких ромба-метки по внешней орбите.
-    for k in 0..4 {
-        let angle = rotation * 0.6 + k as f32 * std::f32::consts::TAU / 4.0;
-        let rr = radius + 12.0;
-        let c = center + egui::vec2(angle.cos() * rr, angle.sin() * rr);
-        p.circle_filled(c, 2.2, Color32::from_white_alpha(110));
-        p.circle_stroke(c, 4.5, Stroke::new(1.0, Color32::from_white_alpha(48)));
-    }
+    // Сам кристалл.
+    p.image(
+        texture.id(),
+        egui::Rect::from_center_size(center, egui::vec2(side, side)),
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
 }
 
-fn check_result_card(ui: &mut egui::Ui, title: &str, detail: &str, state: Option<bool>, accent: Color32) {
-    glass(ui, |ui| {
-        let (label, tint) = match state {
-            Some(true) => ("ОТВЕЧАЕТ", MINT),
-            Some(false) => ("НЕ ОТВЕТИЛ", RED),
-            None => ("ОЖИДАЕТ", MUTED),
-        };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("●").size(10.0).color(tint));
-            ui.label(RichText::new(title).size(11.0).strong().color(TEXT));
+fn draw_logo(ui: &mut egui::Ui, center: egui::Pos2, side: f32, texture: &egui::TextureHandle) {
+    ui.painter().image(
+        texture.id(),
+        egui::Rect::from_center_size(center, egui::vec2(side, side)),
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+}
+
+// ─── Страницы ────────────────────────────────────────────────────────────────
+
+fn overview_page(ui: &mut egui::Ui, app: &mut App, running: bool) {
+    let status_text = app.status.clone();
+    let hero_height = (ui.available_height() - 150.0).max(420.0);
+
+    ui.columns(2, |cols| {
+        cols[0].set_min_width(340.0);
+
+        // ── Герой: кристалл и главное действие.
+        card(&mut cols[0], |ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), hero_height),
+                egui::Layout::top_down(egui::Align::Center),
+                |ui| {
+                    label(ui, "СОСТОЯНИЕ ОБХОДА");
+                    ui.add_space(10.0);
+
+                    let (crystal, _) =
+                        ui.allocate_exact_size(egui::vec2(232.0, 232.0), egui::Sense::hover());
+                    draw_crystal(ui, crystal.center(), 224.0, app.time, running, &app.crystal_texture);
+
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(if running { "Обход включён" } else { "Обход выключен" })
+                            .size(24.0)
+                            .strong()
+                            .color(TEXT),
+                    );
+                    ui.add_space(6.0);
+                    let message = if running {
+                        "Новые соединения обрабатываются. Если браузер уже открыт — обновите страницу."
+                    } else if status_text.starts_with("Ошибка") {
+                        status_text.as_str()
+                    } else {
+                        "Включите обход, чтобы открыть сайты, ограниченные сетью."
+                    };
+                    ui.label(RichText::new(message).size(11.5).color(TEXT_DIM));
+                    ui.add_space(16.0);
+
+                    let button_text = if running { "ВЫКЛЮЧИТЬ ОБХОД" } else { "ВКЛЮЧИТЬ ОБХОД" };
+                    if primary_button(ui, button_text, true, 50.0, 260.0).clicked() {
+                        app.toggle();
+                    }
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new("Требуются права администратора · можно выключить в любой момент")
+                            .size(10.0)
+                            .color(TEXT_FAINT),
+                    );
+                },
+            );
         });
-        ui.add_space(8.0);
-        ui.label(RichText::new(label).size(10.0).strong().color(tint));
-        ui.add_space(4.0);
-        ui.label(RichText::new(detail).size(10.0).color(accent));
+
+        // ── Боковая колонка: статистика и справка.
+        cols[1].vertical(|ui| {
+            card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    label(ui, "ЖИВАЯ СТАТИСТИКА");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if running {
+                            dot(ui, JADE, 7.0);
+                        } else {
+                            dot(ui, TEXT_FAINT, 7.0);
+                        }
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(if running { "идёт" } else { "пауза" })
+                                .size(10.0)
+                                .color(TEXT_FAINT),
+                        );
+                    });
+                });
+                ui.add_space(12.0);
+
+                let s = &app.stats;
+                stat_row(ui, "Пакеты", s.packets.to_string(), None);
+                ui.add_space(9.0);
+                stat_row(ui, "Нарезано", s.split.to_string(), None);
+                ui.add_space(9.0);
+                stat_row(ui, "DNS-запросов", s.dns.to_string(), None);
+                ui.add_space(9.0);
+                stat_row(ui, "Отброшено", s.dropped.to_string(), None);
+                ui.add_space(13.0);
+
+                let rect = ui.max_rect();
+                ui.painter().hline(
+                    rect.left()..=rect.right(),
+                    rect.top(),
+                    Stroke::new(1.0, hairline_soft()),
+                );
+                ui.add_space(13.0);
+
+                stat_row(
+                    ui,
+                    "Время работы",
+                    if running {
+                        format!("{} с", s.uptime)
+                    } else {
+                        "—".to_string()
+                    },
+                    None,
+                );
+                ui.add_space(9.0);
+                stat_row(
+                    ui,
+                    "Пакетов в секунду",
+                    if running {
+                        s.pps.to_string()
+                    } else {
+                        "—".to_string()
+                    },
+                    None,
+                );
+            });
+
+            ui.add_space(14.0);
+
+            card(ui, |ui| {
+                label(ui, "КАК ЭТО РАБОТАЕТ");
+                ui.add_space(12.0);
+                let steps = [
+                    ("DNS через DoH", "Запросы идут к Cloudflare, потому что обычный DNS режет имена."),
+                    ("Разрез ClientHello", "Имя в TLS разрезается — сеть не видит домен целиком."),
+                    ("Блокировка QUIC", "Браузер переходит на TCP, где обход работает."),
+                ];
+                for (i, (title, text)) in steps.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("{:02}", i + 1))
+                                .size(10.0)
+                                .strong()
+                                .color(JADE),
+                        );
+                        ui.add_space(10.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(*title).size(11.5).strong().color(TEXT));
+                            ui.label(RichText::new(*text).size(10.5).color(TEXT_DIM));
+                        });
+                    });
+                    if i + 1 < steps.len() {
+                        ui.add_space(11.0);
+                    }
+                }
+            });
+        });
+    });
+
+    // ── Быстрая проверка сайта.
+    ui.add_space(16.0);
+    card(ui, |ui| {
+        label(ui, "ПРОВЕРКА САЙТА");
+        ui.add_space(5.0);
+        ui.label(
+            RichText::new("Введите адрес — проверим, отвечает ли сайт через текущий маршрут.")
+                .size(11.5)
+                .color(TEXT_DIM),
+        );
+        ui.add_space(14.0);
+        let mut go = false;
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 170.0).max(160.0);
+            ui.add_sized(
+                [width, 42.0],
+                egui::TextEdit::singleline(&mut app.service_url)
+                    .hint_text("https://www.youtube.com/")
+                    .font(egui::TextStyle::Body)
+                    .frame(egui::Frame {
+                        inner_margin: egui::Margin::symmetric(12, 8),
+                        corner_radius: 12.0.into(),
+                        fill: SURFACE_2,
+                        stroke: Stroke::new(1.0, hairline()),
+                        ..Default::default()
+                    }),
+            );
+            ui.add_space(10.0);
+            if primary_button(ui, "ПРОВЕРИТЬ", true, 42.0, 150.0).clicked() {
+                go = true;
+            }
+        });
+        if go {
+            app.page = Page::Check;
+            app.start_check();
+        }
     });
 }
 
-fn small_chip(ui: &mut egui::Ui, label: &str) -> bool {
-    ui.add(
-        egui::Button::new(RichText::new(label).size(10.0).color(MUTED))
-            .fill(CARD_ALT)
-            .stroke(Stroke::new(1.0, BORDER))
-            .corner_radius(14.0)
-            .min_size(egui::vec2(82.0, 30.0)),
-    )
-    .clicked()
+fn check_page(ui: &mut egui::Ui, app: &mut App) {
+    let mut run_check = false;
+
+    card(ui, |ui| {
+        label(ui, "ССЫЛКА ИЛИ ДОМЕН");
+        ui.add_space(10.0);
+        ui.add_sized(
+            [ui.available_width(), 44.0],
+            egui::TextEdit::singleline(&mut app.service_url)
+                .hint_text("https://www.youtube.com/")
+                .font(egui::TextStyle::Body)
+                .frame(egui::Frame {
+                    inner_margin: egui::Margin::symmetric(14, 10),
+                    corner_radius: 12.0.into(),
+                    fill: SURFACE_2,
+                    stroke: Stroke::new(1.0, hairline()),
+                    ..Default::default()
+                }),
+        );
+
+        ui.add_space(14.0);
+        label(ui, "БЫСТРЫЕ ССЫЛКИ");
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            for (name, url) in [
+                ("YouTube", "https://www.youtube.com/"),
+                ("Instagram", "https://www.instagram.com/"),
+                ("VK", "https://vk.com/"),
+                ("Discord", "https://discord.com/"),
+            ] {
+                let clicked = ui
+                    .add(
+                        egui::Button::new(RichText::new(name).size(11.0).color(TEXT_DIM))
+                            .fill(SURFACE_2)
+                            .stroke(Stroke::new(1.0, hairline()))
+                            .corner_radius(14.0)
+                            .min_size(egui::vec2(88.0, 30.0)),
+                    )
+                    .clicked();
+                if clicked {
+                    app.service_url = url.to_string();
+                }
+                ui.add_space(8.0);
+            }
+        });
+
+        ui.add_space(18.0);
+        let enabled = !app.check_running;
+        let button_text = if app.check_running {
+            "ПРОВЕРЯЕМ…"
+        } else {
+            "ПРОВЕРИТЬ САЙТ"
+        };
+        ui.horizontal(|ui| {
+            ui.add_space(((ui.available_width() - 280.0) * 0.5).max(0.0));
+            if primary_button(ui, button_text, enabled, 48.0, 280.0).clicked() {
+                run_check = true;
+            }
+        });
+        ui.add_space(9.0);
+        ui.label(
+            RichText::new(if app.engine.is_some() {
+                "Проверка идёт через включённый обход"
+            } else {
+                "Обход выключен — проверка идёт напрямую"
+            })
+            .size(10.5)
+            .color(TEXT_FAINT),
+        );
+    });
+    if run_check {
+        app.start_check();
+    }
+
+    if app.check_running {
+        ui.add_space(16.0);
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+                let p = ui.painter();
+                p.circle_stroke(rect.center(), 11.0, Stroke::new(1.5, hairline()));
+                let angle = app.time * 3.2;
+                p.circle_filled(
+                    rect.center() + egui::vec2(angle.cos() * 11.0, angle.sin() * 11.0),
+                    2.6,
+                    JADE,
+                );
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new("Проверяем маршрут…")
+                            .size(13.0)
+                            .strong()
+                            .color(TEXT),
+                    );
+                    ui.label(
+                        RichText::new("Ищем адрес сайта и ждём ответа сервера.")
+                            .size(10.5)
+                            .color(TEXT_DIM),
+                    );
+                });
+            });
+        });
+    }
+
+    if let Some(report) = &app.check_report {
+        ui.add_space(16.0);
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                label(ui, "РЕЗУЛЬТАТ");
+                ui.add_space(10.0);
+                let (text, color) = if report.http_ok {
+                    ("САЙТ ОТВЕТИЛ", JADE)
+                } else if report.dns_ok {
+                    ("ОТВЕТ НЕ ПОЛУЧЕН", AMBER)
+                } else {
+                    ("АДРЕС НЕ НАЙДЕН", RUST)
+                };
+                ui.label(RichText::new(text).size(10.0).strong().color(color));
+            });
+            ui.add_space(14.0);
+
+            ui.columns(3, |cols| {
+                let dns_detail = if report.dns_detail.is_empty() {
+                    format!("{} мс", report.dns_ms)
+                } else {
+                    format!("{} · {} мс", report.dns_detail, report.dns_ms)
+                };
+                result_card(
+                    &mut cols[0],
+                    "ПОИСК АДРЕСА",
+                    &dns_detail,
+                    Some(report.dns_ok),
+                    STEEL,
+                );
+                result_card(
+                    &mut cols[1],
+                    "ОТВЕТ САЙТА",
+                    if report.http_detail.is_empty() {
+                        "ответа пока нет"
+                    } else {
+                        &report.http_detail
+                    },
+                    Some(report.http_ok),
+                    JADE,
+                );
+                let latency = if report.http_ms > 0 {
+                    format!("{} мс", report.http_ms)
+                } else {
+                    "—".to_string()
+                };
+                result_card(
+                    &mut cols[2],
+                    "ВРЕМЯ ОТВЕТА",
+                    &latency,
+                    if report.http_ms > 0 {
+                        Some(report.http_ok)
+                    } else {
+                        None
+                    },
+                    AMBER,
+                );
+            });
+
+            ui.add_space(14.0);
+            if !report.normalized_url.is_empty() {
+                ui.label(
+                    RichText::new(&report.normalized_url)
+                        .size(10.5)
+                        .color(TEXT_DIM),
+                );
+                ui.add_space(6.0);
+            }
+            ui.label(
+                RichText::new("Даже 403 или 404 означает, что сайт ответил. Таймаут сам по себе не доказывает блокировку.")
+                    .size(10.0)
+                    .color(TEXT_FAINT),
+            );
+        });
+    }
+}
+
+/// Карточка результата проверки.
+fn result_card(ui: &mut egui::Ui, title: &str, detail: &str, state: Option<bool>, accent: Color32) {
+    egui::Frame {
+        inner_margin: egui::Margin::symmetric(14, 12),
+        corner_radius: 12.0.into(),
+        fill: SURFACE_2,
+        stroke: Stroke::new(1.0, hairline_soft()),
+        ..Default::default()
+    }
+    .show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let tint = match state {
+                Some(true) => JADE,
+                Some(false) => RUST,
+                None => TEXT_FAINT,
+            };
+            dot(ui, tint, 6.0);
+            ui.add_space(7.0);
+            ui.label(
+                RichText::new(title)
+                    .size(9.5)
+                    .strong()
+                    .color(TEXT_FAINT)
+                    .extra_letter_spacing(1.0),
+            );
+        });
+        ui.add_space(9.0);
+        ui.label(RichText::new(detail).size(11.0).color(accent));
+    });
 }
 
 fn settings_page(ui: &mut egui::Ui, cfg: &mut Config, path: &Path, editable: bool) {
-    page_heading(ui, "НАСТРОЙКИ", "Обычно можно оставить значения по умолчанию.");
-    ui.add_space(12.0);
-    glass(ui, |ui| {
-        ui.label(RichText::new("СТРАТЕГИЯ ОБХОДА").size(10.0).strong().color(CYAN));
-        ui.add_space(10.0);
+    card(ui, |ui| {
+        label(ui, "СТРАТЕГИЯ ОБХОДА");
+        ui.add_space(12.0);
         ui.columns(3, |cols| {
             for (i, col) in cols.iter_mut().enumerate() {
                 let strategy = Strategy::all()[i];
                 let selected = cfg.strategy == strategy;
-                let label = match strategy {
+                let caption = match strategy {
                     Strategy::Frag => "РЕКОМЕНДУЕМЫЙ",
                     Strategy::Split2 => "АЛЬТЕРНАТИВНЫЙ",
                     Strategy::Off => "ОТКЛЮЧИТЬ",
                 };
-                let fill = if selected { Color32::from_rgb(34, 59, 40) } else { CARD_ALT };
+                let hint = match strategy {
+                    Strategy::Frag => "ClientHello режется на части",
+                    Strategy::Split2 => "Разрез точно по SNI",
+                    Strategy::Off => "HTTPS не трогаем",
+                };
+                let fill = if selected { JADE_DARK } else { SURFACE_2 };
+                let border = if selected {
+                    Stroke::new(1.0, Color32::from_rgb(64, 118, 94))
+                } else {
+                    Stroke::new(1.0, hairline())
+                };
                 let width = col.available_width();
                 let response = col.add_enabled(
                     editable,
-                    egui::Button::new(RichText::new(label).size(10.0).strong().color(if selected { CYAN } else { MUTED }))
-                        .fill(fill)
-                        .stroke(Stroke::new(1.0, if selected { Color32::from_rgb(78, 130, 88) } else { BORDER }))
-                        .corner_radius(16.0)
-                        .min_size(egui::vec2(width, 48.0)),
+                    egui::Button::new(
+                        RichText::new(caption)
+                            .size(9.5)
+                            .strong()
+                            .color(if selected { JADE } else { TEXT_FAINT })
+                            .extra_letter_spacing(0.8),
+                    )
+                    .fill(fill)
+                    .stroke(border)
+                    .corner_radius(12.0)
+                    .min_size(egui::vec2(width, 42.0)),
                 );
                 if response.clicked() {
                     cfg.strategy = strategy;
                     cfg.save(path);
                 }
+                col.add_space(5.0);
+                col.add(egui::Label::new(RichText::new(hint).size(10.0).color(TEXT_FAINT)).wrap());
             }
         });
         ui.add_space(12.0);
-        ui.label(RichText::new("По умолчанию выбран рекомендуемый режим. Альтернативный можно попробовать, если сайты не открываются; «Отключить» не меняет HTTPS-соединения.").size(10.0).color(MUTED));
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Рекомендуемый режим режет ClientHello на мелкие части — так домен не виден ни одному отдельному пакету.",
+                )
+                .size(10.5)
+                .color(TEXT_DIM),
+            )
+            .wrap(),
+        );
         if !editable {
             ui.add_space(8.0);
-            ui.label(RichText::new("Сначала выключите обход, чтобы менять настройки.").size(11.0).color(GOLD));
+            ui.label(
+                RichText::new("Чтобы изменить настройки, сначала выключите обход.")
+                    .size(11.0)
+                    .color(AMBER),
+            );
         }
-        ui.add_space(10.0);
-        ui.collapsing(RichText::new("Дополнительные настройки").strong().color(TEXT), |ui| {
-            if ui.add_enabled(editable, egui::Checkbox::new(&mut cfg.block_quic, RichText::new("Блокировать QUIC, чтобы браузер переходил на TCP").color(TEXT))).changed() {
-                cfg.save(path);
-            }
-            if ui.add_enabled(editable, egui::Checkbox::new(&mut cfg.dns_doh, RichText::new("Отправлять DNS-запросы через Cloudflare").color(TEXT))).changed() {
-                cfg.save(path);
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Размер фрагмента").size(11.0).color(TEXT));
-                if ui.add_enabled(editable, egui::Slider::new(&mut cfg.frag_size, 4..=128).text("байт")).changed() {
-                    cfg.save(path);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Пауза между частями").size(11.0).color(TEXT));
-                if ui.add_enabled(editable, egui::Slider::new(&mut cfg.split_delay_ms, 0..=100).text("мс")).changed() {
-                    cfg.save(path);
-                }
-            });
-            ui.add_space(8.0);
-            ui.label(RichText::new("Ограничить обход указанными доменами (пусто — все)").size(11.0).color(TEXT));
-            if ui.add_enabled(editable, egui::TextEdit::singleline(&mut cfg.sni_filter)
-                .hint_text("youtube.com, instagram.com …")
-                .desired_width(ui.available_width())).changed() {
-                cfg.save(path);
+    });
+
+    ui.add_space(16.0);
+
+    card(ui, |ui| {
+        label(ui, "ДОПОЛНИТЕЛЬНО");
+        ui.add_space(14.0);
+
+        let mut changed = false;
+        changed |= ui
+            .add_enabled(
+                editable,
+                egui::Checkbox::new(
+                    &mut cfg.block_quic,
+                    RichText::new("Блокировать QUIC, чтобы браузер переходил на TCP")
+                        .size(12.0)
+                        .color(TEXT),
+                ),
+            )
+            .changed();
+        ui.add_space(9.0);
+        changed |= ui
+            .add_enabled(
+                editable,
+                egui::Checkbox::new(
+                    &mut cfg.dns_doh,
+                    RichText::new("Отправлять DNS-запросы через Cloudflare")
+                        .size(12.0)
+                        .color(TEXT),
+                ),
+            )
+            .changed();
+
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Размер фрагмента").size(12.0).color(TEXT));
+            ui.add_space(12.0);
+            if ui
+                .add_enabled(
+                    editable,
+                    egui::Slider::new(&mut cfg.frag_size, 4..=128).text("байт"),
+                )
+                .changed()
+            {
+                changed = true;
             }
         });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Пауза между частями").size(12.0).color(TEXT));
+            ui.add_space(12.0);
+            if ui
+                .add_enabled(
+                    editable,
+                    egui::Slider::new(&mut cfg.split_delay_ms, 0..=100).text("мс"),
+                )
+                .changed()
+            {
+                changed = true;
+            }
+        });
+
+        ui.add_space(16.0);
+        ui.label(
+            RichText::new("Ограничить обход доменами")
+                .size(12.0)
+                .color(TEXT),
+        );
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("Пусто — резать все HTTPS-соединения (надёжнее для капч и скриптов).")
+                .size(10.5)
+                .color(TEXT_FAINT),
+        );
+        ui.add_space(8.0);
+        if ui
+            .add_enabled(
+                editable,
+                egui::TextEdit::singleline(&mut cfg.sni_filter)
+                    .hint_text("youtube.com, instagram.com …")
+                    .desired_width(ui.available_width())
+                    .font(egui::TextStyle::Body)
+                    .frame(egui::Frame {
+                        inner_margin: egui::Margin::symmetric(12, 8),
+                        corner_radius: 12.0.into(),
+                        fill: SURFACE_2,
+                        stroke: Stroke::new(1.0, hairline()),
+                        ..Default::default()
+                    }),
+            )
+            .changed()
+        {
+            changed = true;
+        }
+
+        if changed {
+            cfg.save(path);
+        }
     });
 }
 
-fn page_heading(ui: &mut egui::Ui, eyebrow: &str, subtitle: &str) {
-    ui.label(RichText::new(eyebrow).size(11.0).strong().color(CYAN));
-    ui.add_space(4.0);
-    ui.label(RichText::new(subtitle).size(13.0).color(MUTED));
+fn about_page(ui: &mut egui::Ui) {
+    card(ui, |ui| {
+        label(ui, "ЧТО ДЕЛАЕТ");
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "KVARCDPI помогает браузеру подключаться к сайтам, доступ к которым ограничивает сеть. Результат зависит от провайдера и может отличаться.",
+                )
+                .size(12.0)
+                .color(TEXT),
+            )
+            .wrap(),
+        );
+
+        ui.add_space(18.0);
+        label(ui, "ЭТО НЕ VPN");
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Программа не скрывает IP и не шифрует весь интернет-трафик — она помогает только тем соединениям, которые сеть режет по имени сайта. Нужны права администратора, потому что работа идёт через драйвер перехвата пакетов.",
+                )
+                .size(11.5)
+                .color(TEXT_DIM),
+            )
+            .wrap(),
+        );
+
+        ui.add_space(18.0);
+        label(ui, "СЕТЕВЫЕ ЗАПРОСЫ");
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "При включённой настройке DNS запросы сначала идут к Cloudflare, а при сбое — к резервным серверам. Проверка сайта отправляет запрос по введённому адресу. Приложение не отправляет разработчику отчёты и статистику.",
+                )
+                .size(11.5)
+                .color(TEXT_DIM),
+            )
+            .wrap(),
+        );
+
+        ui.add_space(18.0);
+        label(ui, "ПОДДЕРЖКА");
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Если сайт не открылся сразу — перезапустите браузер: соединения, открытые до включения обхода, идут по старому маршруту.",
+                )
+                .size(11.5)
+                .color(TEXT_DIM),
+            )
+            .wrap(),
+        );
+    });
 }
+
+// ─── Окно ─────────────────────────────────────────────────────────────────────
 
 impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -382,241 +1091,168 @@ impl eframe::App for App {
         let dt = ui.ctx().input(|i| i.stable_dt.min(0.1));
         self.poll(dt);
         let running = self.engine.is_some();
-        let time = self.time;
 
         let mut visuals = ui.visuals().clone();
         visuals.window_fill = BG;
         visuals.panel_fill = BG;
         visuals.override_text_color = Some(TEXT);
-        visuals.widgets.noninteractive.bg_fill = CARD;
-        visuals.widgets.inactive.bg_fill = CARD_ALT;
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(40, 45, 41);
-        visuals.widgets.active.bg_fill = Color32::from_rgb(47, 74, 52);
+        visuals.widgets.noninteractive.bg_fill = SURFACE_2;
+        visuals.widgets.inactive.bg_fill = SURFACE_2;
+        visuals.widgets.hovered.bg_fill = SURFACE_3;
+        visuals.widgets.active.bg_fill = SURFACE_3;
+        visuals.widgets.open.bg_fill = SURFACE_2;
         ui.ctx().set_visuals(visuals);
 
         egui::Frame {
-            inner_margin: egui::Margin::symmetric(26, 22),
+            inner_margin: egui::Margin::symmetric(0, 0),
             fill: BG,
             ..Default::default()
         }
         .show(ui, |ui| {
-            // Slow-moving aurora and ambient glow.
-            let bounds = ui.available_rect_before_wrap();
-            ui.painter().circle_filled(
-                bounds.left_top() + egui::vec2(90.0 + (time * 0.32).sin() * 34.0, 28.0),
-                230.0,
-                Color32::from_rgba_unmultiplied(106, 170, 91, 10),
-            );
-            ui.painter().circle_filled(
-                bounds.right_bottom() + egui::vec2(-20.0, -8.0 + (time * 0.27).cos() * 30.0),
-                260.0,
-                Color32::from_rgba_unmultiplied(155, 107, 135, 7),
-            );
-
-            // Brand + unmistakable page navigation.
-            ui.horizontal(|ui| {
-                let (logo, _) = ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
-                draw_logo(ui, logo.center(), 48.0, &self.logo_texture);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new("KVARCDPI").size(21.0).strong().color(TEXT));
-                    ui.label(RichText::new("ОБХОД ДОСТУПА К САЙТАМ").size(9.0).strong().color(MUTED));
-                });
-                ui.add_space(22.0);
-                if nav_button(ui, "ГЛАВНАЯ", self.page == Page::Overview).clicked() { self.page = Page::Overview; }
-                if nav_button(ui, "ПРОВЕРКА", self.page == Page::Check).clicked() { self.page = Page::Check; }
-                if nav_button(ui, "НАСТРОЙКИ", self.page == Page::Settings).clicked() { self.page = Page::Settings; }
-                if nav_button(ui, "О ПРОГРАММЕ", self.page == Page::About).clicked() { self.page = Page::About; }
-            });
-
-            ui.add_space(18.0);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                match self.page {
-                    Page::Overview => {
-                        let mut toggle_now = false;
-                        let status_text = self.status.clone();
-                        glass(ui, |ui| {
-                            ui.vertical_centered(|ui| {
-                                ui.label(RichText::new("СОСТОЯНИЕ ОБХОДА").size(10.0).strong().color(CYAN));
-                                ui.add_space(8.0);
-                                let (crystal, _) = ui.allocate_exact_size(egui::vec2(250.0, 250.0), egui::Sense::hover());
-                                draw_crystal(ui, crystal.center(), 238.0, time, running, &self.crystal_texture);
-                                ui.add_space(2.0);
-                                ui.label(RichText::new(if running { "Обход включён" } else { "Обход выключен" })
-                                    .size(27.0).strong().color(TEXT));
-                                ui.add_space(6.0);
-                                let message = if running {
-                                    "Новые подключения обрабатываются. Если браузер уже открыт — обновите страницу."
-                                } else if status_text.starts_with("Ошибка") {
-                                    status_text.as_str()
-                                } else {
-                                    "Нажмите кнопку ниже, чтобы попробовать открыть сайты, ограниченные сетью."
-                                };
-                                ui.label(RichText::new(message).size(12.0).color(MUTED));
-                                ui.add_space(16.0);
-                                let label = if running { "ВЫКЛЮЧИТЬ" } else { "ВКЛЮЧИТЬ ОБХОД" };
-                                let fill = if running { Color32::from_rgb(105, 51, 55) } else { Color32::from_rgb(47, 112, 65) };
-                                if pill_button(ui, label, fill, 280.0, 58.0).clicked() {
-                                    toggle_now = true;
-                                }
-                                ui.add_space(8.0);
-                                ui.label(RichText::new("Потребуются права администратора · выключить можно в любой момент")
-                                    .size(10.0).color(MUTED));
-                            });
-                        });
-                        if toggle_now { self.toggle(); }
-
-                        ui.add_space(12.0);
-                        glass(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new("ПРОВЕРКА САЙТА").size(10.0).strong().color(CYAN));
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new("Введите адрес, чтобы проверить, отвечает ли сайт.").size(11.0).color(MUTED));
-                                });
-                                ui.add_space(ui.available_width() * 0.10);
-                                if pill_button(ui, "ПРОВЕРИТЬ САЙТ  →", Color32::from_rgb(38, 42, 39), 210.0, 42.0).clicked() {
-                                    self.page = Page::Check;
-                                }
-                            });
-                        });
-                    }
-                    Page::Check => {
-                        page_heading(ui, "ПРОВЕРКА САЙТА", "Введите ссылку или домен — проверим, отвечает ли сайт.");
-                        ui.add_space(14.0);
-                        let mut run_check = false;
-                        glass(ui, |ui| {
-                            ui.label(RichText::new("ССЫЛКА ИЛИ ДОМЕН").size(10.0).strong().color(CYAN));
-                            ui.add_space(8.0);
-                            egui::Frame {
-                                inner_margin: egui::Margin::symmetric(14, 5),
-                                corner_radius: 16.0.into(),
-                                fill: Color32::from_rgb(12, 14, 13),
-                                stroke: Stroke::new(1.0, BORDER),
-                                ..Default::default()
-                            }.show(ui, |ui| {
-                                ui.add_sized(
-                                    [ui.available_width(), 38.0],
-                                    egui::TextEdit::singleline(&mut self.service_url)
-                                        .hint_text("https://www.youtube.com/")
-                                        .font(egui::TextStyle::Body)
-                                        .frame(egui::Frame {
-                                            fill: Color32::TRANSPARENT,
-                                            stroke: Stroke::NONE,
-                                            ..Default::default()
-                                        }),
-                                );
-                            });
+            ui.horizontal_top(|ui| {
+                // ── Боковая колонка: фиксированная ширина.
+                ui.allocate_ui_with_layout(
+                    egui::vec2(RAIL_WIDTH, ui.available_height()),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.add_space(22.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(20.0);
+                            let (logo, _) = ui
+                                .allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                            draw_logo(ui, logo.center(), 34.0, &self.logo_texture);
                             ui.add_space(10.0);
-                            ui.label(RichText::new("БЫСТРЫЕ ССЫЛКИ").size(9.0).strong().color(MUTED));
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                if small_chip(ui, "YouTube") { self.service_url = "https://www.youtube.com/".into(); }
-                                if small_chip(ui, "Instagram") { self.service_url = "https://www.instagram.com/".into(); }
-                                if small_chip(ui, "Discord") { self.service_url = "https://discord.com/".into(); }
-                                if small_chip(ui, "VK") { self.service_url = "https://vk.com/".into(); }
-                            });
-                            ui.add_space(14.0);
-                            ui.horizontal(|ui| {
-                                ui.add_space(((ui.available_width() - 286.0) * 0.5).max(0.0));
-                                let label = if self.check_running { "ПРОВЕРЯЕМ…" } else { "ПРОВЕРИТЬ САЙТ" };
-                                if ui.add_enabled(!self.check_running, egui::Button::new(RichText::new(label).size(12.0).strong().color(TEXT))
-                                    .fill(Color32::from_rgb(43, 105, 61))
-                                    .stroke(Stroke::new(1.0, Color32::from_rgb(92, 151, 101)))
-                                    .corner_radius(24.0)
-                                    .min_size(egui::vec2(286.0, 50.0))).clicked() {
-                                    run_check = true;
-                                }
-                            });
-                            ui.add_space(8.0);
-                            ui.horizontal(|ui| {
-                                ui.add_space(((ui.available_width() - 440.0) * 0.5).max(0.0));
-                                let hint = if self.engine.is_some() { "Проверка использует включённый обход" } else { "Проверка идёт напрямую · обход выключен" };
-                                ui.label(RichText::new(hint).size(10.0).color(MUTED));
-                            });
+                            ui.label(RichText::new("KVARCDPI").size(16.0).strong().color(TEXT));
                         });
-                        if run_check { self.start_check(); }
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(64.0);
+                            ui.label(
+                                RichText::new("ОБХОД ДОСТУПА")
+                                    .size(8.5)
+                                    .strong()
+                                    .color(TEXT_FAINT)
+                                    .extra_letter_spacing(1.6),
+                            );
+                        });
+                        ui.add_space(22.0);
 
-                        if self.check_running {
-                            ui.add_space(16.0);
-                            glass(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                                    let p = ui.painter();
-                                    p.circle_stroke(rect.center(), 12.0, Stroke::new(2.0, BORDER));
-                                    let angle = time * 4.0;
-                                    let point = rect.center() + egui::vec2(angle.cos() * 12.0, angle.sin() * 12.0);
-                                    p.circle_filled(point, 3.0, CYAN);
-                                    ui.vertical(|ui| {
-                                        ui.label(RichText::new("Проверяем маршрут…").size(13.0).strong().color(TEXT));
-                                    ui.label(RichText::new("Проверяем адрес сайта и ждём ответ сервера.").size(10.0).color(MUTED));
-                                    });
-                                });
-                            });
+                        for (page, title) in [
+                            (Page::Overview, "Главная"),
+                            (Page::Check, "Проверка сайта"),
+                            (Page::Settings, "Настройки"),
+                            (Page::About, "О программе"),
+                        ] {
+                            if nav_item(ui, title, self.page == page) {
+                                self.page = page;
+                            }
+                            ui.add_space(3.0);
                         }
 
-                        if let Some(report) = &self.check_report {
-                            ui.add_space(14.0);
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new("РЕЗУЛЬТАТ").size(10.0).strong().color(CYAN));
-                                ui.add_space(8.0);
-                                ui.label(RichText::new(if report.http_ok { "САЙТ ОТВЕТИЛ" } else { "ПРОВЕРКА ЗАВЕРШЕНА" })
-                                    .size(10.0).strong().color(if report.http_ok { MINT } else { GOLD }));
-                            });
-                            ui.add_space(8.0);
-                            ui.columns(3, |cols| {
-                                let dns_detail = if report.dns_detail.is_empty() {
-                                    format!("нет данных · {} мс", report.dns_ms)
+                        // Статус прижат к низу колонки.
+                        let spare = (ui.available_height() - 74.0).max(0.0);
+                        ui.add_space(spare);
+
+                        let rail_width = RAIL_WIDTH - 40.0;
+                        ui.horizontal(|ui| {
+                            ui.add_space(20.0);
+                            let rect = ui.max_rect();
+                            ui.painter().hline(
+                                rect.left()..=(rect.left() + rail_width),
+                                rect.top(),
+                                Stroke::new(1.0, hairline_soft()),
+                            );
+                        });
+                        ui.add_space(16.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(20.0);
+                            let (rect, _) =
+                                ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                            let color = if running { JADE } else { TEXT_FAINT };
+                            ui.painter().circle_filled(rect.center(), 4.0, color);
+                            ui.add_space(9.0);
+                            ui.label(
+                                RichText::new(if running {
+                                    "Обход включён"
                                 } else {
-                                    format!("{} · {} мс", report.dns_detail, report.dns_ms)
-                                };
-                                check_result_card(
-                                    &mut cols[0], "ПОИСК АДРЕСА", &dns_detail,
-                                    Some(report.dns_ok), CYAN,
-                                );
-                                check_result_card(
-                                    &mut cols[1], "ОТВЕТ САЙТА", &if report.http_detail.is_empty() { "ответа пока нет".into() } else { report.http_detail.clone() },
-                                    Some(report.http_ok), MINT,
-                                );
-                                let latency = if report.http_ok || report.http_ms > 0 { format!("{} мс", report.http_ms) } else { "—".to_string() };
-                                check_result_card(&mut cols[2], "ВРЕМЯ ОТВЕТА", &latency,
-                                    if report.http_ok || report.http_ms > 0 { Some(report.http_ok) } else { None }, VIOLET);
-                            });
-                            ui.add_space(6.0);
-                            glass(ui, |ui| {
-                                ui.label(RichText::new(if report.normalized_url.is_empty() { &report.http_detail } else { &report.normalized_url })
-                                    .size(10.0).color(MUTED));
-                                ui.add_space(4.0);
-                                ui.label(RichText::new("Даже 403 или 404 означает, что сайт ответил. Таймаут сам по себе не доказывает блокировку.")
-                                    .size(10.0).color(MUTED));
-                            });
-                        }
-                    }
-                    Page::Settings => {
-                        settings_page(ui, &mut self.cfg, &self.config_path, self.engine.is_none());
-                    }
-                    Page::About => {
-                        page_heading(ui, "О ПРОГРАММЕ", "Коротко о том, что делает KVARCDPI и чего от него ждать.");
-                        ui.add_space(14.0);
-                        glass(ui, |ui| {
-                            ui.label(RichText::new("ЧТО ДЕЛАЕТ").size(10.0).strong().color(CYAN));
-                            ui.add_space(8.0);
-                            ui.label(RichText::new("Помогает браузеру подключаться к сайтам, доступ к которым ограничивает сеть. Результат зависит от провайдера и может отличаться.")
-                                .size(12.0).color(TEXT));
-                            ui.add_space(12.0);
-                            ui.label(RichText::new("ЭТО НЕ VPN")
-                                .size(10.0).strong().color(CYAN));
-                            ui.add_space(12.0);
-                            ui.label(RichText::new("Программа не скрывает IP и не шифрует весь интернет-трафик. Для работы нужны права администратора. После включения иногда нужно обновить страницу или перезапустить браузер.")
-                                .size(11.0).color(TEXT));
-                            ui.add_space(12.0);
-                            ui.label(RichText::new("СЕТЕВЫЕ ЗАПРОСЫ")
-                                .size(10.0).strong().color(CYAN));
-                            ui.add_space(5.0);
-                            ui.label(RichText::new("При включённой настройке DNS запросы сначала идут к Cloudflare, а при сбое — к резервным DNS-серверам. Проверка сайта отправляет запрос по введённому адресу. Приложение не отправляет разработчику отчёты или статистику.")
-                                .size(11.0).color(MUTED));
+                                    "Обход выключен"
+                                })
+                                .size(11.5)
+                                .color(if running {
+                                    TEXT
+                                } else {
+                                    TEXT_DIM
+                                }),
+                            );
                         });
-                    }
-                }
+                        ui.add_space(5.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(20.0);
+                            ui.label(
+                                RichText::new(if running {
+                                    format!("работает {} с", self.stats.uptime)
+                                } else {
+                                    "нажмите «Включить обход»".to_string()
+                                })
+                                .size(10.0)
+                                .color(TEXT_FAINT),
+                            );
+                        });
+                    },
+                );
+
+                // Разделитель колонок.
+                let (sep, _) = ui.allocate_exact_size(
+                    egui::vec2(1.0, ui.available_height()),
+                    egui::Sense::hover(),
+                );
+                ui.painter().vline(
+                    sep.center().x,
+                    sep.top()..=sep.bottom(),
+                    Stroke::new(1.0, hairline_soft()),
+                );
+
+                // ── Содержимое: колонка ограниченной ширины, по центру.
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                            let width = ui.available_width().min(CONTENT_MAX);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(width, ui.available_height()),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.add_space(26.0);
+                                    ui.label(
+                                        RichText::new(self.page.title())
+                                            .size(21.0)
+                                            .strong()
+                                            .color(TEXT),
+                                    );
+                                    ui.add_space(3.0);
+                                    ui.label(
+                                        RichText::new(self.page.subtitle())
+                                            .size(11.5)
+                                            .color(TEXT_FAINT),
+                                    );
+                                    ui.add_space(20.0);
+
+                                    match self.page {
+                                        Page::Overview => overview_page(ui, self, running),
+                                        Page::Check => check_page(ui, self),
+                                        Page::Settings => settings_page(
+                                            ui,
+                                            &mut self.cfg,
+                                            &self.config_path,
+                                            !running,
+                                        ),
+                                        Page::About => about_page(ui),
+                                    }
+                                    ui.add_space(28.0);
+                                },
+                            );
+                        });
+                    });
             });
         });
     }
@@ -635,10 +1271,9 @@ fn main() {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 760.0])
-            .with_min_inner_size([760.0, 620.0])
+            .with_inner_size([980.0, 720.0])
+            .with_min_inner_size([860.0, 620.0])
             .with_decorations(true)
-            .with_transparent(true)
             .with_icon(egui::IconData {
                 rgba: include_bytes!("../assets/kvarcdpi_logo_256.rgba").to_vec(),
                 width: 256,
@@ -656,6 +1291,8 @@ fn main() {
     );
 }
 
+/// Именованный мьютекс не даёт запустить вторую копию движока.
+/// Хендл намеренно не закрывается — живёт до выхода процесса.
 unsafe fn single_instance() -> bool {
     let name: Vec<u16> = "DpiBypassSingleInstance\0".encode_utf16().collect();
     let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
@@ -665,24 +1302,26 @@ unsafe fn single_instance() -> bool {
 unsafe fn is_admin() -> bool {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
-        Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
         System::Threading::{GetCurrentProcess, OpenProcessToken},
     };
-    let mut token = std::ptr::null_mut();
-    if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-        return false;
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut size = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            &mut elevation as *mut _ as *mut std::ffi::c_void,
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut size,
+        );
+        CloseHandle(token);
+        ok != 0 && elevation.TokenIsElevated != 0
     }
-    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
-    let mut size = 0u32;
-    let ok = GetTokenInformation(
-        token,
-        TokenElevation,
-        &mut elevation as *mut _ as *mut std::ffi::c_void,
-        std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-        &mut size,
-    );
-    CloseHandle(token);
-    ok != 0 && elevation.TokenIsElevated != 0
 }
 
 unsafe fn elevate() {
@@ -696,6 +1335,17 @@ unsafe fn elevate() {
     let joined = env::args().skip(1).collect::<Vec<_>>().join(" ");
     let mut args: Vec<u16> = joined.encode_utf16().collect();
     args.push(0);
-    let params = if joined.is_empty() { std::ptr::null() } else { args.as_ptr() };
-    ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), path.as_ptr(), params, std::ptr::null(), 1);
+    let params = if joined.is_empty() {
+        std::ptr::null()
+    } else {
+        args.as_ptr()
+    };
+    ShellExecuteW(
+        std::ptr::null_mut(),
+        verb.as_ptr(),
+        path.as_ptr(),
+        params,
+        std::ptr::null(),
+        1,
+    );
 }

@@ -11,7 +11,6 @@
 
 use std::{
     ffi::{c_void, CString},
-    mem,
     ptr,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -29,10 +28,9 @@ use dpi_core::{
     packet::{is_doh_server, is_quic_443, looks_like_tls, parse, Parsed},
 };
 use windivert_sys::{
-    address::WINDIVERT_ADDRESS,
-    ChecksumFlags, WinDivertClose, WinDivertFlags, WinDivertHelperCalcChecksums, WinDivertLayer,
-    WinDivertOpen, WinDivertParam, WinDivertRecv, WinDivertSend, WinDivertSetParam,
-    WinDivertShutdown, WinDivertShutdownMode,
+    address::WINDIVERT_ADDRESS, ChecksumFlags, WinDivertClose, WinDivertFlags,
+    WinDivertHelperCalcChecksums, WinDivertLayer, WinDivertOpen, WinDivertParam, WinDivertRecv,
+    WinDivertSend, WinDivertSetParam, WinDivertShutdown, WinDivertShutdownMode,
 };
 
 mod dns_resolver;
@@ -43,7 +41,6 @@ mod selftest;
 pub use log::set_enabled as set_debug;
 pub use selftest::{run_selftest, run_url_check, TestReport, UrlCheckReport};
 
-const BATCH: usize = 32;
 const MAX_PACKET: usize = 65535;
 const DNS_WORKERS: usize = 4;
 const FLOW_CAP: usize = 20000;
@@ -125,8 +122,7 @@ fn remove_legacy_hosts_block() {
     let mut remaining = text.as_str();
     let mut cleaned = String::with_capacity(text.len());
     let mut changed = false;
-    loop {
-        let Some(begin) = remaining.find(HOSTS_BEGIN) else { break };
+    while let Some(begin) = remaining.find(HOSTS_BEGIN) {
         let after_begin = begin + HOSTS_BEGIN.len();
         let Some(end_rel) = remaining[after_begin..].find(HOSTS_END) else {
             return;
@@ -223,7 +219,7 @@ fn build_rst(entry: &flow::Entry, inbound: bool) -> Option<(Vec<u8>, WINDIVERT_A
 pub fn is_admin() -> bool {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
-        Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
         System::Threading::{GetCurrentProcess, OpenProcessToken},
     };
     unsafe {
@@ -360,7 +356,6 @@ pub struct Engine {
     /// Потоки, соединения которых нужно оборвать при выключении.
     flows: Arc<Mutex<flow::Table>>,
 
-
     started: Instant,
 }
 
@@ -451,9 +446,12 @@ impl Engine {
             let flows = Arc::clone(&flows);
             let pending = Arc::clone(&pending);
             let cfg = cfg.clone();
-            if let Ok(t) = thread::Builder::new()
-                .name("dpi-engine".to_string())
-                .spawn(move || unsafe { run_loop(handle, cfg, stop, stats, flows, pending, dns_tx) })
+            if let Ok(t) =
+                thread::Builder::new()
+                    .name("dpi-engine".to_string())
+                    .spawn(move || unsafe {
+                        run_loop(handle, cfg, stop, stats, flows, pending, dns_tx)
+                    })
             {
                 threads.push(t);
             }
@@ -595,19 +593,16 @@ unsafe fn run_loop(
         let plen = (recv_len as usize).min(MAX_PACKET);
         let pkt = &mut buf[..plen];
         handle_packet(
-            &handle,
-            &cfg,
-            &flows,
-            &pending,
-            &dns_tx,
-            &stats,
-            pkt,
-            &mut addr,
+            &handle, &cfg, &flows, &pending, &dns_tx, &stats, pkt, &mut addr,
         );
     }
 }
 
 /// Обработка одного перехваченного пакета.
+///
+/// Аргументов много, но все они — разделяемое состояние движка плюс сам
+/// пакет; группировать его в структуру ради линтера нецелесообразно.
+#[allow(clippy::too_many_arguments)]
 fn handle_packet(
     handle: &Arc<DivertHandle>,
     cfg: &Config,
@@ -636,7 +631,7 @@ fn handle_packet(
     if let Some(udp_start) = udp_start {
         // UDP.
         let dst_port = u16::from_be_bytes([pkt[udp_start + 2], pkt[udp_start + 3]]);
-        if is_v4 && dst_port == 53 {
+        if dst_port == 53 {
             if let Some(tx) = dns_tx {
                 if let Some(req) = parse_dns_request(pkt, *addr) {
                     let _ = tx.send(req);
@@ -711,9 +706,8 @@ fn handle_packet(
             // Поток уже нарезан. Ретрансмит — это повтор именно ClientHello:
             // его seq совпадает с началом накопленного hello. Всё остальное
             // (обычные данные TLS) уходит как есть.
-            let is_hello_retransmit = p.seq == entry.hello_seq
-                && entry.hello_len >= 40
-                && looks_like_tls(p.payload());
+            let is_hello_retransmit =
+                p.seq == entry.hello_seq && entry.hello_len >= 40 && looks_like_tls(p.payload());
             if is_hello_retransmit {
                 if let Ok(mut s) = stats.lock() {
                     s.retransmits += 1;
@@ -782,7 +776,7 @@ fn handle_packet(
         if let Some(fake) = fake {
             // Подставной ClientHello уходит первым и без пересчёта суммы:
             // битая сумма нужна, чтобы сервер отбросил его молча.
-            let mut faddr = send_addr;
+            let faddr = send_addr;
             handle.send(&fake, &faddr);
         }
         send_segments(handle, pending, segs, &send_addr, cfg.split_delay_ms, stats);
@@ -866,7 +860,7 @@ fn handle_packet(
         );
         drop(table);
         if let Some(fake) = fake {
-            let mut faddr = *addr;
+            let faddr = *addr;
             handle.send(&fake, &faddr);
         }
         send_segments(handle, pending, segs, addr, cfg.split_delay_ms, stats);
@@ -914,45 +908,62 @@ fn split_payload(pkt: &[u8], p: &Parsed, cfg: &Config) -> Vec<Vec<u8>> {
     acc.segments(cfg)
 }
 
-/// Разбирает исходящий DNS-запрос (IPv4/UDP/53).
+/// Разбирает исходящий DNS-запрос (IPv4/IPv6 + UDP/53).
+///
+/// IPv6 тоже нужен: системный резолвер на двустековой сети может уйти в
+/// IPv6- DNS, и без перехвата такой запрос останется без ответа.
 fn parse_dns_request(pkt: &[u8], addr: WINDIVERT_ADDRESS) -> Option<dns_resolver::DnsRequest> {
-    if pkt.len() < 28 || pkt[0] >> 4 != 4 || pkt[9] != 17 {
-        return None;
-    }
-    let ihl = (pkt[0] & 0x0f) as usize * 4;
-    if ihl < 20 || pkt.len() < ihl + 8 {
-        return None;
-    }
-    let src_port = u16::from_be_bytes([pkt[ihl], pkt[ihl + 1]]);
-    let dst_port = u16::from_be_bytes([pkt[ihl + 2], pkt[ihl + 3]]);
+    let version = pkt.first()? >> 4;
+    let (is_v6, udp_start) = match version {
+        4 => {
+            if pkt.len() < 28 || pkt[9] != 17 {
+                return None;
+            }
+            let ihl = (pkt[0] & 0x0f) as usize * 4;
+            if ihl < 20 || pkt.len() < ihl + 8 {
+                return None;
+            }
+            (false, ihl)
+        }
+        6 => {
+            if pkt.len() < 48 || pkt[6] != 17 {
+                return None;
+            }
+            (true, 40)
+        }
+        _ => return None,
+    };
+    let src_port = u16::from_be_bytes([pkt[udp_start], pkt[udp_start + 1]]);
+    let dst_port = u16::from_be_bytes([pkt[udp_start + 2], pkt[udp_start + 3]]);
     if dst_port != 53 || src_port == 0 {
         return None;
     }
-    let udp_len = u16::from_be_bytes([pkt[ihl + 4], pkt[ihl + 5]]) as usize;
-    if udp_len < 8 || ihl + udp_len > pkt.len() {
+    let udp_len = u16::from_be_bytes([pkt[udp_start + 4], pkt[udp_start + 5]]) as usize;
+    if udp_len < 8 || udp_start + udp_len > pkt.len() {
         return None;
     }
-    let payload = &pkt[ihl + 8..ihl + udp_len];
+    let payload = &pkt[udp_start + 8..udp_start + udp_len];
     let question = parse_query(payload)?;
+
+    // Адреса: у IPv4 берём 4 байта, у IPv6 — 16.
+    let mut src_ip = [0u8; 16];
+    let mut dst_ip = [0u8; 16];
+    if is_v6 {
+        src_ip.copy_from_slice(&pkt[8..24]);
+        dst_ip.copy_from_slice(&pkt[24..40]);
+    } else {
+        src_ip[..4].copy_from_slice(&pkt[12..16]);
+        dst_ip[..4].copy_from_slice(&pkt[16..20]);
+    }
+
     Some(dns_resolver::DnsRequest {
         question,
         payload: payload.to_vec(),
         packet: pkt.to_vec(),
         addr,
-        src_ip: [pkt[12], pkt[13], pkt[14], pkt[15]],
-        dst_ip: [pkt[16], pkt[17], pkt[18], pkt[19]],
+        is_v6,
+        src_ip,
+        dst_ip,
         src_port,
     })
-}
-
-#[inline]
-fn packet_len(pkt: &[u8]) -> usize {
-    if pkt.len() < 20 {
-        return 0;
-    }
-    match pkt[0] >> 4 {
-        4 => u16::from_be_bytes([pkt[2], pkt[3]]) as usize,
-        6 => 40 + u16::from_be_bytes([pkt[4], pkt[5]]) as usize,
-        _ => 0,
-    }
 }

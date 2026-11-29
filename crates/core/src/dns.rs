@@ -134,7 +134,9 @@ mod tests {
     #[test]
     fn parses_and_builds() {
         let mut q = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
-        q.extend_from_slice(&[7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0]);
+        q.extend_from_slice(&[
+            7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0,
+        ]);
         q.extend_from_slice(&1u16.to_be_bytes());
         q.extend_from_slice(&1u16.to_be_bytes());
         let parsed = parse_query(&q).unwrap();

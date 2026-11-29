@@ -2,7 +2,23 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## [1.1.0] - 2026-11-29
+
+### Added
+- Sidebar navigation and redesigned professional UI: jade/stone palette, page headers, hairline dividers, calmer cards and a restrained primary button.
+- IPv6 DNS query interception (UDP/53 over IPv6) so dual-stack resolvers are not left unanswered.
+- Packaging and verification scripts in `tools/`: `package.ps1`, `verify.ps1`, `check-dns.ps1`, `final-check.ps1`, `shot.ps1`, `shots.ps1`.
+
+### Changed
+- `Strategy::from_str` renamed to `Strategy::parse`; unknown values fall back to the recommended strategy.
+- Release archive is now built by `tools/package.ps1`, which refreshes `dist/`, the ZIP and `SHA256SUMS.txt` together.
+- General formatting and clippy cleanup across the workspace; workspace `authors` field removed.
+
+### Fixed
+- Legacy `hosts` block removal now handles multiple marked blocks instead of only the first one.
+- Frozen `faddr` bindings in fake-hello send paths.
+
+## [1.0.0] - 2026-11-28
 
 ### Added
 - KVARCDPI branding, custom icon and multi-page interface (Overview / Check / Settings / About).

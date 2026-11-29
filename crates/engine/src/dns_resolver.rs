@@ -40,8 +40,12 @@ pub struct DnsRequest {
     /// Исходный пакет целиком — перешлём провайдерскому DNS, если всё провалилось.
     pub packet: Vec<u8>,
     pub addr: WINDIVERT_ADDRESS,
-    pub src_ip: [u8; 4],
-    pub dst_ip: [u8; 4],
+    /// Запрос пришёл по IPv6 (иначе IPv4).
+    pub is_v6: bool,
+    /// Адрес клиента (4 или 16 байт — зависит от is_v6).
+    pub src_ip: [u8; 16],
+    /// Адрес DNS-сервера, к которому обратился клиент.
+    pub dst_ip: [u8; 16],
     pub src_port: u16,
 }
 
@@ -138,7 +142,13 @@ fn answer(
             .min()
             .unwrap_or(60)
             .clamp(CACHE_MIN_TTL, CACHE_MAX_TTL);
-        put_cache(cache, key, Instant::now() + Duration::from_secs(ttl), answers.clone(), rcode);
+        put_cache(
+            cache,
+            key,
+            Instant::now() + Duration::from_secs(ttl),
+            answers.clone(),
+            rcode,
+        );
         let dns = build_response(&req.question, &answers, rcode);
         inject(req, &dns, handle);
         bump(stats, |s| s.dns_ok += 1);
@@ -161,7 +171,10 @@ fn answer(
     bump(stats, |s| s.dns_fail += 1);
 }
 
-fn get_cache(cache: &Arc<Mutex<Cache>>, key: &(String, u16)) -> Option<(Instant, Vec<DnsAnswer>, u8)> {
+fn get_cache(
+    cache: &Arc<Mutex<Cache>>,
+    key: &(String, u16),
+) -> Option<(Instant, Vec<DnsAnswer>, u8)> {
     let guard = match cache.lock() {
         Ok(g) => g,
         Err(e) => e.into_inner(),
@@ -193,12 +206,7 @@ fn resolve_doh(client: &Client, q: &DnsQuestion) -> Option<(Vec<DnsAnswer>, u8)>
     for offset in 0..DOH_UPSTREAMS.len() {
         let index = (start + offset) % DOH_UPSTREAMS.len();
         let base = DOH_UPSTREAMS[index];
-        let url = format!(
-            "{}?name={}&type={}",
-            base,
-            url_encode(&q.qname),
-            q.qtype
-        );
+        let url = format!("{}?name={}&type={}", base, url_encode(&q.qname), q.qtype);
         let Ok(resp) = client
             .get(&url)
             .header("Accept", "application/dns-json")
@@ -212,10 +220,7 @@ fn resolve_doh(client: &Client, q: &DnsQuestion) -> Option<(Vec<DnsAnswer>, u8)>
         let Ok(json) = resp.json::<serde_json::Value>() else {
             continue;
         };
-        let status = json
-            .get("Status")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(2) as u8;
+        let status = json.get("Status").and_then(|v| v.as_u64()).unwrap_or(2) as u8;
         if status != 0 && status != 3 {
             continue;
         }
@@ -266,7 +271,10 @@ fn resolve_plain(req: &DnsRequest) -> Option<Vec<u8>> {
         let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
             continue;
         };
-        if sock.set_read_timeout(Some(Duration::from_millis(1500))).is_err() {
+        if sock
+            .set_read_timeout(Some(Duration::from_millis(1500)))
+            .is_err()
+        {
             continue;
         }
         if sock.connect((*server, *port)).is_err() {
@@ -289,19 +297,35 @@ fn resolve_plain(req: &DnsRequest) -> Option<Vec<u8>> {
 }
 
 /// Собирает IP/UDP-пакет с ответом DNS от имени сервера, к которому
-/// обращался клиент.
+/// обращался клиент. Формат IPv4 или IPv6 — как в исходном запросе.
 fn build_packet(req: &DnsRequest, dns: &[u8]) -> Vec<u8> {
-    let total = 20 + 8 + dns.len();
+    let udp_len = 8 + dns.len();
+    if req.is_v6 {
+        let total = 40 + udp_len;
+        let mut p = vec![0u8; total];
+        p[0] = 0x60; // IPv6
+        p[4..6].copy_from_slice(&(udp_len as u16).to_be_bytes()); // длина payload
+        p[6] = 17; // UDP
+        p[7] = 64; // hop limit
+        p[8..24].copy_from_slice(&req.dst_ip); // источник — DNS-сервер клиента
+        p[24..40].copy_from_slice(&req.src_ip); // получатель — клиент
+        p[40..42].copy_from_slice(&53u16.to_be_bytes());
+        p[42..44].copy_from_slice(&req.src_port.to_be_bytes());
+        p[44..46].copy_from_slice(&(udp_len as u16).to_be_bytes());
+        p[48..].copy_from_slice(dns);
+        return p;
+    }
+    let total = 20 + udp_len;
     let mut p = vec![0u8; total];
     p[0] = 0x45;
     p[2..4].copy_from_slice(&(total as u16).to_be_bytes());
     p[8] = 64;
     p[9] = 17; // UDP
-    p[12..16].copy_from_slice(&req.dst_ip); // источник — DNS-сервер клиента
-    p[16..20].copy_from_slice(&req.src_ip); // получатель — клиент
+    p[12..16].copy_from_slice(&req.dst_ip[..4]); // источник — DNS-сервер клиента
+    p[16..20].copy_from_slice(&req.src_ip[..4]); // получатель — клиент
     p[20..22].copy_from_slice(&53u16.to_be_bytes());
     p[22..24].copy_from_slice(&req.src_port.to_be_bytes());
-    p[24..26].copy_from_slice(&((8 + dns.len()) as u16).to_be_bytes());
+    p[24..26].copy_from_slice(&(udp_len as u16).to_be_bytes());
     p[28..].copy_from_slice(dns);
     p
 }

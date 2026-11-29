@@ -102,7 +102,9 @@ impl Table {
                 }
             }
             if !removed {
-                let Some(old) = self.order.pop_front() else { break };
+                let Some(old) = self.order.pop_front() else {
+                    break;
+                };
                 self.map.remove(&old);
             }
         }
@@ -165,11 +167,14 @@ impl Table {
         out
     }
 
+    /// Сколько потоков сейчас в таблице (для диагностики).
+    #[allow(dead_code)]
     pub fn len(&self) -> usize {
         self.map.len()
     }
 
-    /// Сколько потоков сейчас в таблице (для диагностики).
+    /// Сколько потоков ещё ждут дописывания ClientHello.
+    #[allow(dead_code)]
     pub fn active(&self) -> usize {
         self.map.values().filter(|e| !e.done).count()
     }

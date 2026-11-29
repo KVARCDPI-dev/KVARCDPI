@@ -1,4 +1,7 @@
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -42,8 +45,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", vendor.display());
 }
 
-
-fn compile_icon_resource(manifest: &PathBuf) {
+fn compile_icon_resource(manifest: &Path) {
     if env::var("CARGO_CFG_TARGET_OS").unwrap_or_default() != "windows" {
         return;
     }
@@ -75,7 +77,11 @@ fn compile_icon_resource(manifest: &PathBuf) {
         Ok(status) if status.success() => {
             println!("cargo:rustc-link-arg-bins={}", resource.display());
         }
-        Ok(status) => println!("cargo:warning=rc.exe returned {status}; continuing without embedded icon"),
-        Err(error) => println!("cargo:warning=Could not run rc.exe ({error}); continuing without embedded icon"),
+        Ok(status) => {
+            println!("cargo:warning=rc.exe returned {status}; continuing without embedded icon")
+        }
+        Err(error) => println!(
+            "cargo:warning=Could not run rc.exe ({error}); continuing without embedded icon"
+        ),
     }
 }

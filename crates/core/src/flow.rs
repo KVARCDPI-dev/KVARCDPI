@@ -236,11 +236,7 @@ pub fn random_ip_id(seq: u32, seed: u16, idx: u32) -> u16 {
 ///
 /// SNI разрезается пополам, а сегменты отправляются задом наперёд: DPI не видит
 /// имя целиком ни в одном отдельном пакете.
-pub fn split_ranges(
-    len: usize,
-    sni: Option<(usize, usize)>,
-    cfg: &Config,
-) -> Vec<(usize, usize)> {
+pub fn split_ranges(len: usize, sni: Option<(usize, usize)>, cfg: &Config) -> Vec<(usize, usize)> {
     if len == 0 {
         return Vec::new();
     }

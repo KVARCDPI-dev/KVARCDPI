@@ -23,7 +23,9 @@ impl Strategy {
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
+    /// Разбирает название стратегии из config.txt.
+    /// Неизвестное значение трактуется как рекомендуемая стратегия.
+    pub fn parse(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "off" | "none" | "выключено" => Strategy::Off,
             "frag" | "fragment" => Strategy::Frag,
@@ -119,7 +121,7 @@ impl Config {
             let val = parts.next().unwrap_or("").trim();
             match key {
                 "version" => {}
-                "strategy" => cfg.strategy = Strategy::from_str(val),
+                "strategy" => cfg.strategy = Strategy::parse(val),
                 "block_quic" => cfg.block_quic = val.eq_ignore_ascii_case("true") || val == "1",
                 "dns_doh" => cfg.dns_doh = val.eq_ignore_ascii_case("true") || val == "1",
                 "frag_size" => {
@@ -150,9 +152,7 @@ impl Config {
         self.sni_filter
             .split(',')
             .map(|s| s.trim().to_ascii_lowercase())
-            .any(|d| {
-                !d.is_empty() && (host == d || host.ends_with(&format!(".{}", d)))
-            })
+            .any(|d| !d.is_empty() && (host == d || host.ends_with(&format!(".{}", d))))
     }
 
     pub fn save(&self, path: &Path) {
@@ -192,9 +192,11 @@ mod tests {
         let dir = std::env::temp_dir().join("dpi_cfg_test2");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("config.txt");
-        let mut cfg = Config::default();
-        cfg.strategy = Strategy::Frag;
-        cfg.frag_size = 24;
+        let cfg = Config {
+            strategy: Strategy::Frag,
+            frag_size: 24,
+            ..Config::default()
+        };
         cfg.save(&path);
         let loaded = Config::load(&path);
         assert_eq!(loaded.strategy, Strategy::Frag);
