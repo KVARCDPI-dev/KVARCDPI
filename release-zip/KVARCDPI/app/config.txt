@@ -1,4 +1,4 @@
-# DPI Bypass config
+# KVARCDPI config
 version=2
 strategy=frag
 block_quic=true

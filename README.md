@@ -1,6 +1,6 @@
 # KVARCDPI (Windows, Rust)
 
-[English](README.en.md) · Русский
+[English](README.en.md) · Русский · [Дисклеймер](DISCLAIMER.md)
 
 Утилита для Windows, которая помогает при сетевых ограничениях доступа к YouTube,
 соцсетям и другим сайтам. Использует WinDivert и меняет обработку TLS-рукопожатий;

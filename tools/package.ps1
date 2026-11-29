@@ -29,6 +29,7 @@ foreach ($f in $files) {
   Copy-Item -LiteralPath (Join-Path $release $f) -Destination (Join-Path $stage $f) -Force
 }
 Copy-Item -LiteralPath (Join-Path $Root 'crates\app\assets\KVARCDPI.ico') -Destination (Join-Path $Root 'release-zip\KVARCDPI\KVARCDPI.ico') -Force
+Copy-Item -LiteralPath (Join-Path $Root 'DISCLAIMER.md') -Destination (Join-Path $Root 'release-zip\KVARCDPI\DISCLAIMER.md') -Force
 Write-Output 'release-zip/ обновлён'
 
 # 3. Архив.

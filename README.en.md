@@ -1,6 +1,6 @@
 # KVARCDPI
 
-[Русский](README.md) · English
+[Русский](README.md) · English · [Disclaimer](DISCLAIMER.md)
 
 KVARCDPI is a Windows utility that attempts to bypass Deep Packet Inspection (DPI)
 blocks by manipulating TLS handshakes and DNS resolution. It is a hobby project, not
