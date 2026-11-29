@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use dpi_core::config::Config;
-use dpi_engine::Engine;
+use kvarcdpi_core::config::Config;
+use kvarcdpi_engine::Engine;
 
 fn log(line: &str) {
     let path = r"C:\Users\Winstor\AppData\Local\Temp\opencode\off-test.out";

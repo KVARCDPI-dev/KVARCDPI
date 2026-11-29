@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
 $cfg = @"
-# DPI Bypass config
+# KVARCDPI config
 version=2
 strategy=$Strategy
 block_quic=$BlockQuic

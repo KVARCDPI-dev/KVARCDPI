@@ -1,8 +1,8 @@
 [package]
-name = "dpi-core"
+name = "kvarcdpi-core"
 version.workspace = true
 edition.workspace = true
 
 [lib]
-name = "dpi_core"
+name = "kvarcdpi_core"
 path = "src/lib.rs"

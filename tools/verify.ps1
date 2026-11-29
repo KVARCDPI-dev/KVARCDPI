@@ -21,7 +21,7 @@ Get-Process probe -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorActi
 Start-Sleep -Seconds 2
 
 $cfg = @"
-# DPI Bypass config
+# KVARCDPI config
 version=2
 strategy=$Strategy
 block_quic=true
@@ -33,7 +33,7 @@ debug=false
 sni_filter=
 "@
 Set-Content -Path "$dir\config.txt" -Value $cfg -Encoding utf8
-if (Test-Path "$dir\dpi-bypass.log") { Remove-Item "$dir\dpi-bypass.log" -Force }
+if (Test-Path "$dir\kvarcdpi.log") { Remove-Item "$dir\kvarcdpi.log" -Force }
 
 Say "=== ДВИЖОК: стратегия=$Strategy frag=$FragSize, цель=$Url ==="
 Start-Process -FilePath "$dir\probe.exe" -ArgumentList "--hold=$Hold" -WorkingDirectory $dir

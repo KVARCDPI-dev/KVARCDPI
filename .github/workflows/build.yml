@@ -36,11 +36,11 @@ jobs:
         shell: pwsh
         run: |
           $required = @(
-            'target/release/dpi-bypass.exe',
+            'target/release/kvarcdpi.exe',
             'target/release/WinDivert.dll',
             'target/release/WinDivert64.sys'
           )
           foreach ($f in $required) {
             if (-not (Test-Path $f)) { throw "Missing $f" }
           }
-          Get-FileHash target/release/dpi-bypass.exe -Algorithm SHA256
+          Get-FileHash target/release/kvarcdpi.exe -Algorithm SHA256

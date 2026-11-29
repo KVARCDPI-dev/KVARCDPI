@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $log = Join-Path $PSScriptRoot 'install.log'
 function L($m) { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) }
 Set-Content -Path $log -Value '=== KVARCDPI install ==='
@@ -7,12 +7,12 @@ try {
     $root = Split-Path -Parent $PSScriptRoot
     $src = Join-Path $root 'dist'
     # Keep the established install directory so upgrades do not strand the old installation.
-    $dst = Join-Path $env:ProgramFiles 'DPI Bypass'
+    $dst = Join-Path $env:ProgramFiles 'KVARCDPI'
     $iconSource = Join-Path $root 'crates\app\assets\KVARCDPI.ico'
     L "src=$src"
     L "dst=$dst"
 
-    if (-not (Test-Path -LiteralPath (Join-Path $src 'dpi-bypass.exe'))) { throw 'Не найден dist\dpi-bypass.exe' }
+    if (-not (Test-Path -LiteralPath (Join-Path $src 'kvarcdpi.exe'))) { throw 'Не найден dist\kvarcdpi.exe' }
     if (-not (Test-Path -LiteralPath $iconSource)) { throw 'Не найден crates\app\assets\KVARCDPI.ico' }
 
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
@@ -25,7 +25,9 @@ try {
     $startMenu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
     foreach ($legacy in @(
         (Join-Path $desktop 'DPI Bypass.lnk'),
-        (Join-Path $startMenu 'DPI Bypass.lnk')
+        (Join-Path $startMenu 'DPI Bypass.lnk'),
+        (Join-Path $desktop 'KVARCDPI.lnk'),
+        (Join-Path $startMenu 'KVARCDPI.lnk')
     )) { Remove-Item -LiteralPath $legacy -Force -ErrorAction SilentlyContinue }
 
     $targets = @(
@@ -34,7 +36,7 @@ try {
     )
     foreach ($lnk in $targets) {
         $sc = $wsh.CreateShortcut($lnk)
-        $sc.TargetPath = Join-Path $dst 'dpi-bypass.exe'
+        $sc.TargetPath = Join-Path $dst 'kvarcdpi.exe'
         $sc.WorkingDirectory = $dst
         $sc.IconLocation = (Join-Path $dst 'KVARCDPI.ico') + ',0'
         $sc.Description = 'KVARCDPI — обход DPI-фильтрации'

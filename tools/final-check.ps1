@@ -10,14 +10,14 @@ $out = "$dir\final-$Label.txt"
 $lines = New-Object System.Collections.Generic.List[string]
 function Say($t) { $lines.Add([string]$t); Write-Output $t }
 
-Get-Process dpi-bypass -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process kvarcdpi -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Get-Process Browser -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
 Say '=== GUI-приложение (--autostart) ==='
-Start-Process -FilePath "$app\dpi-bypass.exe" -ArgumentList '--autostart' -WorkingDirectory $app
+Start-Process -FilePath "$app\kvarcdpi.exe" -ArgumentList '--autostart' -WorkingDirectory $app
 Start-Sleep -Seconds 10
-$proc = Get-Process dpi-bypass -ErrorAction SilentlyContinue
+$proc = Get-Process kvarcdpi -ErrorAction SilentlyContinue
 Say ("Приложение: {0} | окно: {1}" -f ($null -ne $proc), $(if ($proc) { $proc.MainWindowTitle } else { 'нет' }))
 
 Say '--- прямые запросы (curl / Schannel) ---'
@@ -44,6 +44,6 @@ foreach ($u in @('https://www.youtube.com/', 'https://www.instagram.com/', 'http
 }
 
 Get-Process Browser -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-Get-Process dpi-bypass -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process kvarcdpi -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Set-Content -Path $out -Value ($lines -join "`r`n") -Encoding utf8
 Say "ГОТОВО: $out"

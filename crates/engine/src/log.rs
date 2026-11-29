@@ -13,7 +13,7 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 fn log_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    Some(dir.join("dpi-bypass.log"))
+    Some(dir.join("kvarcdpi.log"))
 }
 
 pub fn set_enabled(on: bool) {

@@ -5,8 +5,8 @@
 
 use std::{env, path::PathBuf, time::Duration};
 
-use dpi_core::config::Config;
-use dpi_engine::{is_admin, run_selftest, Engine};
+use kvarcdpi_core::config::Config;
+use kvarcdpi_engine::{is_admin, run_selftest, Engine};
 
 fn elevate() {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;

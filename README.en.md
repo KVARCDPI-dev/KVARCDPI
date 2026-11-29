@@ -11,7 +11,7 @@ guarantee access to any website.
 
 1. Download the latest release ZIP and extract it.
 2. Run `install.bat` as Administrator (UAC prompt → **Yes**). The installer places
-   the app in `C:\Program Files\DPI Bypass` and creates desktop/Start menu shortcuts.
+   the app in `C:\Program Files\KVARCDPI` and creates desktop/Start menu shortcuts.
 3. Launch **KVARCDPI**, confirm UAC, open the **Overview** tab and press **ENABLE BYPASS**.
 4. Restart an already-open browser once, then open the site again.
 
@@ -60,9 +60,9 @@ and [SECURITY.md](SECURITY.md).
 
 ```powershell
 cargo build --release
-cargo test --release -p dpi-core
+cargo test --release -p kvarcdpi-core
 ```
 
 The build script copies `WinDivert.dll` and `WinDivert64.sys` from the vendored
-WinDivert 2.2.2 release into `target/release`. Rebuild `dist/dpi-bypass.exe` and the
+WinDivert 2.2.2 release into `target/release`. Rebuild `dist/kvarcdpi.exe` and the
 release ZIP manually after source changes.

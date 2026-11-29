@@ -22,7 +22,7 @@ public static class Win {
 
 function Focus-App {
   Start-Sleep -Milliseconds 700
-  $p = Get-Process dpi-bypass -ErrorAction SilentlyContinue | Select-Object -First 1
+  $p = Get-Process kvarcdpi -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($p -and $p.MainWindowHandle -ne 0) {
     [void][Win]::ShowWindow($p.MainWindowHandle, 9)   # SW_RESTORE
     [void][Win]::BringWindowToTop($p.MainWindowHandle)
@@ -43,9 +43,9 @@ function Capture($path) {
 }
 
 foreach ($page in $Pages.Split(',')) {
-  Get-Process dpi-bypass -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process kvarcdpi -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
-  Start-Process -FilePath "$app\dpi-bypass.exe" -ArgumentList "--page=$page" -WorkingDirectory $app
+  Start-Process -FilePath "$app\kvarcdpi.exe" -ArgumentList "--page=$page" -WorkingDirectory $app
   Start-Sleep -Seconds 8
   $ok = Focus-App
   $path = Join-Path $outDir "$Label-$page.png"
@@ -53,5 +53,5 @@ foreach ($page in $Pages.Split(',')) {
   Write-Output ("{0} -> {1} (окно на переднем плане: {2})" -f $page, $path, $ok)
 }
 
-Get-Process dpi-bypass -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process kvarcdpi -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Write-Output 'ГОТОВО'

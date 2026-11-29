@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [1.2.0] - 2026-11-29
+
+### Changed
+- Full KVARCDPI branding: executable, install directory, archive, log file, config header, user agents, internal crate names and diagnostics now use `kvarcdpi` names instead of `dpi-bypass`.
+- Hosts cleanup and uninstaller still remove legacy `dpi-bypass` markers, directories and shortcuts from older versions.
+- Installer keeps the KVARCDPI icon and launches the app after installation.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added

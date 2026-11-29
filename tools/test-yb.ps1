@@ -21,7 +21,7 @@ Start-Sleep -Seconds 2
 
 if ($WithEngine) {
   $cfg = @"
-# DPI Bypass config
+# KVARCDPI config
 version=2
 strategy=$Strategy
 block_quic=$BlockQuic
@@ -32,7 +32,7 @@ fake_hello=$Fake
 debug=false
 "@
   Set-Content -Path "$dir\config.txt" -Value $cfg -Encoding utf8
-  if (Test-Path "$dir\dpi-bypass.log") { Remove-Item "$dir\dpi-bypass.log" -Force }
+  if (Test-Path "$dir\kvarcdpi.log") { Remove-Item "$dir\kvarcdpi.log" -Force }
   Start-Process -FilePath "$dir\probe.exe" -ArgumentList "--hold=$Hold" -Verb RunAs
   Start-Sleep -Seconds 6
   Write-Output "ДВИЖОК: ВКЛЮЧЁН (strategy=$Strategy quic=$BlockQuic doh=$DnsDoh)"

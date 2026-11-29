@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dpi_core::dns::{build_response, DnsAnswer, DnsQuestion};
+use kvarcdpi_core::dns::{build_response, DnsAnswer, DnsQuestion};
 use reqwest::blocking::Client;
 use windivert_sys::address::WINDIVERT_ADDRESS;
 
@@ -69,7 +69,7 @@ pub fn spawn(
         let cache = Arc::clone(&cache);
         let client = Client::builder()
             .timeout(Duration::from_secs(3))
-            .user_agent("dpi-bypass/1.0")
+            .user_agent("kvarcdpi/1.0")
             .build()
             .ok();
         if let Ok(t) = thread::Builder::new()

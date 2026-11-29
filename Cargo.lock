@@ -834,31 +834,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
-name = "dpi-bypass-app"
-version = "0.1.0"
-dependencies = [
- "dpi-core",
- "dpi-engine",
- "eframe",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "dpi-core"
-version = "0.1.0"
-
-[[package]]
-name = "dpi-engine"
-version = "0.1.0"
-dependencies = [
- "dpi-core",
- "reqwest",
- "serde_json",
- "windivert-sys",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "dunce"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1922,6 +1897,31 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
+]
+
+[[package]]
+name = "kvarcdpi-app"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "kvarcdpi-core",
+ "kvarcdpi-engine",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kvarcdpi-core"
+version = "0.1.0"
+
+[[package]]
+name = "kvarcdpi-engine"
+version = "0.1.0"
+dependencies = [
+ "kvarcdpi-core",
+ "reqwest",
+ "serde_json",
+ "windivert-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -28,6 +28,6 @@ and behaviour of fourth-party DPI systems.
 ## Privacy
 
 KVARCDPI has no telemetry, no analytics and no remote configuration. Debug logging is
-off by default; when enabled it writes `dpi-bypass.log` next to the executable and
+off by default; when enabled it writes `kvarcdpi.log` next to the executable and
 contains only diagnostic information (ports, sequence numbers, DNS domains queried).
 Do not enable debug mode if you consider those details sensitive.

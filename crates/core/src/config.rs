@@ -62,7 +62,7 @@ pub struct Config {
     pub split_delay_ms: u64,
     /// Отправлять подставной ClientHello со случайным SNI перед настоящим.
     pub fake_hello: bool,
-    /// Подробный лог в dpi-bypass.log рядом с exe.
+    /// Подробный лог в kvarcdpi.log рядом с exe.
     pub debug: bool,
     /// Разрезать TLS только для этих доменов (через запятую, суффиксы).
     /// Пустое значение = резать все HTTPS-соединения.
@@ -157,7 +157,7 @@ impl Config {
 
     pub fn save(&self, path: &Path) {
         let text = format!(
-            "# DPI Bypass config\nversion={}\nstrategy={}\nblock_quic={}\ndns_doh={}\nfrag_size={}\nsplit_delay_ms={}\nfake_hello={}\ndebug={}\nsni_filter={}\n",
+            "# KVARCDPI config\nversion={}\nstrategy={}\nblock_quic={}\ndns_doh={}\nfrag_size={}\nsplit_delay_ms={}\nfake_hello={}\ndebug={}\nsni_filter={}\n",
             CONFIG_VERSION,
             self.strategy.as_str(),
             self.block_quic,

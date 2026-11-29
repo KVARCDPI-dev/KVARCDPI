@@ -8,8 +8,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dpi_core::flow::HelloAccum;
-use dpi_core::packet::Parsed;
+use kvarcdpi_core::flow::HelloAccum;
+use kvarcdpi_core::packet::Parsed;
 use windivert_sys::address::WINDIVERT_ADDRESS;
 
 /// Ключ потока: адреса и порты обеих сторон.

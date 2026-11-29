@@ -188,7 +188,7 @@ pub fn run_url_check(input: &str, timeout: Duration) -> UrlCheckReport {
         .timeout(timeout)
         .connect_timeout(timeout)
         .no_proxy()
-        .user_agent("DPI-Bypass-Service-Check/1.0")
+        .user_agent("KVARCDPI-Service-Check/1.0")
         .build()
     {
         Ok(client) => client,

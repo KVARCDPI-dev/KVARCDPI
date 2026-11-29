@@ -6,7 +6,7 @@ $prof = "C:\Users\Winstor\AppData\Local\Temp\edge-$Label"
 
 if ($WithEngine) {
   $cfg = @"
-# DPI Bypass config
+# KVARCDPI config
 version=2
 strategy=split2
 block_quic=true

@@ -22,7 +22,7 @@ debug=true
 sni_filter=
 "@
 Set-Content -Path "$dir\config.txt" -Value $cfg -Encoding utf8
-if (Test-Path "$dir\dpi-bypass.log") { Remove-Item "$dir\dpi-bypass.log" -Force }
+if (Test-Path "$dir\kvarcdpi.log") { Remove-Item "$dir\kvarcdpi.log" -Force }
 
 Start-Process -FilePath "$dir\probe.exe" -ArgumentList "--hold=70" -WorkingDirectory $dir
 Start-Sleep -Seconds 8
@@ -37,7 +37,7 @@ Say ((& curl.exe -sS -o NUL -w "http=%{http_code} time=%{time_total}`n" --max-ti
 Say '--- curl https://yandex.ru/ ---'
 Say ((& curl.exe -sS -o NUL -w "http=%{http_code} time=%{time_total}`n" --max-time 15 https://yandex.ru/ 2>&1) -join "`r`n")
 Say '--- лог движка (хвост) ---'
-if (Test-Path "$dir\dpi-bypass.log") { Say (((Get-Content "$dir\dpi-bypass.log" | Select-Object -Last 40) -join "`r`n")) }
+if (Test-Path "$dir\kvarcdpi.log") { Say (((Get-Content "$dir\kvarcdpi.log" | Select-Object -Last 40) -join "`r`n")) }
 Say '--- статистика пробы ---'
 if (Test-Path "$dir\probe-result.txt") { Say ((Get-Content "$dir\probe-result.txt") -join "`r`n") }
 Get-Process probe -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

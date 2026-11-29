@@ -1,4 +1,4 @@
-param([string]$Log = 'C:\Users\Winstor\DpiBypass\target\release\examples\dpi-bypass.log')
+param([string]$Log = 'C:\Users\Winstor\DpiBypass\target\release\examples\kvarcdpi.log')
 $ErrorActionPreference = 'Stop'
 $lines = Get-Content $Log
 

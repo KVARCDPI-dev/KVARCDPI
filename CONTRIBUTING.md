@@ -10,10 +10,10 @@ Thanks for considering a contribution.
 
 ```powershell
 cargo build --release
-cargo test --release -p dpi-core
+cargo test --release -p kvarcdpi-core
 ```
 
-Build output: `target/release/dpi-bypass.exe`. The build script copies `WinDivert.dll`
+Build output: `target/release/kvarcdpi.exe`. The build script copies `WinDivert.dll`
 and `WinDivert64.sys` next to it.
 
 ## Before opening a pull request
@@ -22,7 +22,7 @@ and `WinDivert64.sys` next to it.
 2. Add or update tests in `crates/core` for parsing/framing changes.
 3. Run `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets`.
 4. Do not commit generated artefacts (`target/`, logs, ZIPs) — see `.gitignore`.
-5. After changing code, rebuild `dist/dpi-bypass.exe` and the release ZIP manually;
+5. After changing code, rebuild `dist/kvarcdpi.exe` and the release ZIP manually;
    they are not updated automatically.
 
 ## Reporting bugs
@@ -33,7 +33,7 @@ Use GitHub Issues and include:
 - KVARCDPI version and config (`config.txt`).
 - Browser and version.
 - Expected vs actual behaviour, and whether `debug=true` in config produced a log
-  (attach `dpi-bypass.log` only if you are comfortable sharing the domains it contains).
+  (attach `kvarcdpi.log` only if you are comfortable sharing the domains it contains).
 
 ## Legal
 

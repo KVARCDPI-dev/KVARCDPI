@@ -8,8 +8,8 @@ use std::{
     time::Duration,
 };
 
-use dpi_core::config::{Config, Strategy};
-use dpi_engine::{run_url_check, Engine, UrlCheckReport};
+use kvarcdpi_core::config::{Config, Strategy};
+use kvarcdpi_engine::{run_url_check, Engine, UrlCheckReport};
 use eframe::egui::{self, Color32, RichText, Stroke, StrokeKind};
 use windows_sys::Win32::{
     Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
@@ -1292,7 +1292,7 @@ fn main() {
 /// Именованный мьютекс не даёт запустить вторую копию движка.
 /// Хендл намеренно не закрывается — живёт до выхода процесса.
 unsafe fn single_instance() -> bool {
-    let name: Vec<u16> = "DpiBypassSingleInstance\0".encode_utf16().collect();
+    let name: Vec<u16> = "KVARCDPISingleInstance\0".encode_utf16().collect();
     let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
     handle.is_null() || GetLastError() != ERROR_ALREADY_EXISTS
 }

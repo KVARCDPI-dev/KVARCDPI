@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
 $cfg = @"
-# DPI Bypass config
+# KVARCDPI config
 version=2
 strategy=$Strategy
 block_quic=$BlockQuic
@@ -23,7 +23,7 @@ debug=$Debug
 "@
 Set-Content -Path "$dir\config.txt" -Value $cfg -Encoding utf8
 if (Test-Path "$dir\probe-result.txt") { Remove-Item "$dir\probe-result.txt" -Force }
-if (Test-Path "$dir\dpi-bypass.log") { Remove-Item "$dir\dpi-bypass.log" -Force }
+if (Test-Path "$dir\kvarcdpi.log") { Remove-Item "$dir\kvarcdpi.log" -Force }
 Start-Process -FilePath "$dir\probe.exe" -Verb RunAs
 for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Seconds 2
@@ -32,5 +32,5 @@ for ($i = 0; $i -lt 40; $i++) {
 if (Test-Path "$dir\probe-result.txt") { Get-Content "$dir\probe-result.txt" } else { 'результат не получен' }
 if ($ShowLog) {
   Write-Output '=== ЛОГ ДВИЖКА ==='
-  if (Test-Path "$dir\dpi-bypass.log") { Get-Content "$dir\dpi-bypass.log" | Select-Object -First 60 } else { 'лог пуст' }
+  if (Test-Path "$dir\kvarcdpi.log") { Get-Content "$dir\kvarcdpi.log" | Select-Object -First 60 } else { 'лог пуст' }
 }

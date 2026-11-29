@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use dpi_core::{
+use kvarcdpi_core::{
     config::{Config, Strategy},
     dns::parse_query,
     flow::HelloAccum,
@@ -109,27 +109,23 @@ impl DivertHandle {
     }
 }
 
-const HOSTS_BEGIN: &str = "# >>> dpi-bypass: OFF >>>";
-const HOSTS_END: &str = "# <<< dpi-bypass: OFF <<<";
+const HOSTS_BEGIN: &str = "# >>> KVARCDPI: OFF >>>";
+const HOSTS_END: &str = "# <<< KVARCDPI: OFF <<<";
+const OLD_HOSTS_BEGIN: &str = "# >>> dpi-bypass: OFF >>>";
+const OLD_HOSTS_END: &str = "# <<< dpi-bypass: OFF <<<";
 
 /// Удаляет только симметричный блок, созданный прежними версиями программы.
 /// При неполных маркерах исходный hosts-файл остаётся нетронутым.
-fn remove_legacy_hosts_block() {
-    let path = r"C:\Windows\System32\drivers\etc\hosts";
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return;
-    };
-    let mut remaining = text.as_str();
+fn strip_marked_block(text: &str, begin: &str, end: &str) -> Option<String> {
+    let mut remaining = text;
     let mut cleaned = String::with_capacity(text.len());
     let mut changed = false;
-    while let Some(begin) = remaining.find(HOSTS_BEGIN) {
-        let after_begin = begin + HOSTS_BEGIN.len();
-        let Some(end_rel) = remaining[after_begin..].find(HOSTS_END) else {
-            return;
-        };
-        let end = after_begin + end_rel + HOSTS_END.len();
-        cleaned.push_str(&remaining[..begin]);
-        remaining = &remaining[end..];
+    while let Some(pos) = remaining.find(begin) {
+        let after_begin = pos + begin.len();
+        let end_rel = remaining[after_begin..].find(end)?;
+        let full_end = after_begin + end_rel + end.len();
+        cleaned.push_str(&remaining[..pos]);
+        remaining = &remaining[full_end..];
         if let Some(rest) = remaining.strip_prefix("\x0d\x0a") {
             remaining = rest;
         } else if let Some(rest) = remaining.strip_prefix("\x0a") {
@@ -139,6 +135,29 @@ fn remove_legacy_hosts_block() {
     }
     if changed {
         cleaned.push_str(remaining);
+        Some(cleaned)
+    } else {
+        None
+    }
+}
+
+fn remove_legacy_hosts_block() {
+    let path = r"C:\Windows\System32\drivers\etc\hosts";
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let mut cleaned = text.clone();
+    let mut changed = false;
+    for (begin, end) in [
+        (HOSTS_BEGIN, HOSTS_END),
+        (OLD_HOSTS_BEGIN, OLD_HOSTS_END),
+    ] {
+        if let Some(next) = strip_marked_block(&cleaned, begin, end) {
+            cleaned = next;
+            changed = true;
+        }
+    }
+    if changed {
         let _ = std::fs::write(path, cleaned);
     }
 }
@@ -448,7 +467,7 @@ impl Engine {
             let cfg = cfg.clone();
             if let Ok(t) =
                 thread::Builder::new()
-                    .name("dpi-engine".to_string())
+                    .name("kvarcdpi-engine".to_string())
                     .spawn(move || unsafe {
                         run_loop(handle, cfg, stop, stats, flows, pending, dns_tx)
                     })
