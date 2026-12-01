@@ -3,7 +3,8 @@ param(
 )
 # Финальная проверка: GUI-приложение с автозапуском движка + реальные сайты.
 $ErrorActionPreference = 'Continue'
-$app = 'C:\Users\Winstor\DpiBypass\target\release'
+$repo = Split-Path -Parent $PSScriptRoot
+$app = Join-Path $repo 'target\release'
 $dir = "$app\examples"
 $browser = 'C:\Program Files\Yandex\YandexBrowser\Application\Browser.exe'
 $out = "$dir\final-$Label.txt"
@@ -32,13 +33,13 @@ $expr = 'JSON.stringify({ready:document.readyState,len:(document.body?document.b
 $i = 0
 foreach ($u in @('https://www.youtube.com/', 'https://www.instagram.com/', 'https://vk.com/')) {
   $i++
-  $prof = "C:\Users\Winstor\AppData\Local\Temp\yb-final-$i"
+  $prof = Join-Path $env:TEMP "yb-final-$i"
   Get-Process Browser -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
   Start-Process -FilePath $browser -ArgumentList "--remote-debugging-port=$port", "--user-data-dir=$prof", "--no-first-run", "--no-default-browser-check", $u
   Start-Sleep -Seconds 22
   try {
-    $raw = & 'C:\Users\Winstor\DpiBypass\tools\cdp-eval.ps1' -Port $port -Expr $expr 2>&1
+    $raw = & (Join-Path $PSScriptRoot 'cdp-eval.ps1') -Port $port -Expr $expr 2>&1
     foreach ($l in $raw) { if ($l -match '^VALUE:') { Say ("{0} -> {1}" -f $u, $l) } }
   } catch { Say ("{0} -> ошибка CDP" -f $u) }
 }

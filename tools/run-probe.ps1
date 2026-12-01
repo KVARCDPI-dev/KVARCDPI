@@ -9,7 +9,8 @@ param(
   [switch]$ShowLog
 )
 $ErrorActionPreference = 'Stop'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release\examples'
 $cfg = @"
 # KVARCDPI config
 version=2

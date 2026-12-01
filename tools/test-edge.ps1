@@ -1,8 +1,9 @@
 param([string]$Label = 'test', [switch]$WithEngine)
 $ErrorActionPreference = 'Stop'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release\examples'
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-$prof = "C:\Users\Winstor\AppData\Local\Temp\edge-$Label"
+$prof = Join-Path $env:TEMP "edge-$Label"
 
 if ($WithEngine) {
   $cfg = @"

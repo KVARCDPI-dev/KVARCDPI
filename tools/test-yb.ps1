@@ -11,9 +11,10 @@ param(
   [int]$Hold = 80
 )
 $ErrorActionPreference = 'Stop'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release\examples'
 $browser = 'C:\Program Files\Yandex\YandexBrowser\Application\Browser.exe'
-$prof = "C:\Users\Winstor\AppData\Local\Temp\yb-$Label"
+$prof = Join-Path $env:TEMP "yb-$Label"
 
 Get-Process Browser -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

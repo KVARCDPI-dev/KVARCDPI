@@ -1,5 +1,7 @@
-param([string]$Log = 'C:\Users\Winstor\DpiBypass\target\release\examples\kvarcdpi.log')
+param([string]$Log)
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+if (-not $Log) { $Log = Join-Path $repo 'target\release\examples\kvarcdpi.log' }
 $lines = Get-Content $Log
 
 # Находим sport, у которого был HOLD

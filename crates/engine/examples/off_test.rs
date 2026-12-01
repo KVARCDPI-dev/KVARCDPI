@@ -4,11 +4,11 @@ use kvarcdpi_core::config::Config;
 use kvarcdpi_engine::Engine;
 
 fn log(line: &str) {
-    let path = r"C:\Users\Winstor\AppData\Local\Temp\opencode\off-test.out";
+    let path = std::env::temp_dir().join("off-test.out");
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(path)
+        .open(&path)
     {
         use std::io::Write;
         let _ = writeln!(f, "{line}");

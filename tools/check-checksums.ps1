@@ -1,5 +1,6 @@
-param([string]$File = 'C:\Users\Winstor\DpiBypass\tools\dump2.txt', [string]$Ip = '142.251.154.4')
+param([string]$File, [string]$Ip = '142.251.154.4')
 $ErrorActionPreference = 'Stop'
+if (-not $File) { $File = Join-Path $PSScriptRoot 'dump2.txt' }
 
 function Get-Checksum([byte[]]$data) {
     $sum = 0

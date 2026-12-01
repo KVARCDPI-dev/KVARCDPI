@@ -1,6 +1,8 @@
 param(
-  [string]$Root = 'C:\Users\Winstor\DpiBypass'
+  [string]$Root
 )
+# По умолчанию корень проекта — родитель папки tools/, без жёсткого пути.
+if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 # Сборка дистрибутива: обновляет dist/, release-zip/, архив и SHA256SUMS.txt.
 $ErrorActionPreference = 'Stop'
 $release = Join-Path $Root 'target\release'

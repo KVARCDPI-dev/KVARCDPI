@@ -8,9 +8,10 @@ param(
 )
 # Полная проверка в одном запуске (нужны права администратора для WinDivert).
 $ErrorActionPreference = 'Stop'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release\examples'
 $browser = 'C:\Program Files\Yandex\YandexBrowser\Application\Browser.exe'
-$prof = "C:\Users\Winstor\AppData\Local\Temp\yb-$Label"
+$prof = Join-Path $env:TEMP "yb-$Label"
 $out = "$dir\verify-$Label.txt"
 $lines = New-Object System.Collections.Generic.List[string]
 function Say($t) { $lines.Add([string]$t); Write-Output $t }
@@ -57,7 +58,7 @@ try {
 }
 $expr = 'JSON.stringify({ready:document.readyState,len:(document.body?document.body.innerText.length:0),title:document.title,text:(document.body?document.body.innerText.slice(0,120):"")})'
 try {
-  $raw = & 'C:\Users\Winstor\DpiBypass\tools\cdp-eval.ps1' -Port $port -Expr $expr 2>&1
+  $raw = & (Join-Path $PSScriptRoot 'cdp-eval.ps1') -Port $port -Expr $expr 2>&1
   foreach ($l in $raw) { if ($l -match '^VALUE:') { Say ("СТРАНИЦА: {0}" -f $l) } }
 } catch {
   Say ("СТРАНИЦА: ошибка CDP: {0}" -f $_.Exception.Message)

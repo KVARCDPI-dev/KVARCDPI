@@ -9,7 +9,8 @@ param(
   [string]$Url = 'https://www.youtube.com/'
 )
 $ErrorActionPreference = 'Stop'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release\examples'
 $cfg = @"
 # KVARCDPI config
 version=2
@@ -29,7 +30,7 @@ Start-Process -FilePath "$dir\probe.exe" -ArgumentList "--hold=$Hold" -Verb RunA
 Start-Sleep -Seconds 6
 
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-$prof = 'C:\Users\Winstor\AppData\Local\Temp\edge-dpi-test'
+$prof = Join-Path $env:TEMP 'edge-dpi-test'
 Write-Output "=== Edge -> $Url С движком ==="
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $out = & $edge --headless --disable-gpu --no-first-run --user-data-dir="$prof" --virtual-time-budget=25000 --dump-dom $Url 2>$null

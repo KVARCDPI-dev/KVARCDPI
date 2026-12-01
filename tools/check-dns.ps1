@@ -3,7 +3,8 @@ param(
 )
 # Диагностика DNS-перехвата: нужен запуск от администратора.
 $ErrorActionPreference = 'Continue'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release\examples'
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release\examples'
 $out = "$dir\dns-$Label.txt"
 $lines = New-Object System.Collections.Generic.List[string]
 function Say($t) { $lines.Add([string]$t); Write-Output $t }

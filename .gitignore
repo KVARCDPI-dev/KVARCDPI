@@ -1,6 +1,7 @@
 # Build output
 /target/
 /dist/*.exe
+/release-zip/KVARCDPI/app/*.exe
 /dist/*.dll
 /dist/*.sys
 *.zip

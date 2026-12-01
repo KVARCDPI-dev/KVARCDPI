@@ -4,8 +4,9 @@ param(
 )
 # Снимки страниц приложения. Запуск от администратора (нужен WinDivert).
 $ErrorActionPreference = 'Continue'
-$app = 'C:\Users\Winstor\DpiBypass\target\release'
-$outDir = 'C:\Users\Winstor\DpiBypass\target\shots'
+$repo = Split-Path -Parent $PSScriptRoot
+$app = Join-Path $repo 'target\release'
+$outDir = Join-Path $repo 'target\shots'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 Add-Type -AssemblyName System.Windows.Forms

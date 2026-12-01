@@ -3,9 +3,10 @@ param(
 )
 # Запуск GUI от администратора + снимок экрана для проверки интерфейса.
 $ErrorActionPreference = 'Continue'
-$dir = 'C:\Users\Winstor\DpiBypass\target\release'
-$shot = "C:\Users\Winstor\DpiBypass\target\$Label.png"
-$log = "C:\Users\Winstor\DpiBypass\target\$Label.txt"
+$repo = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repo 'target\release'
+$shot = Join-Path $repo "target\$Label.png"
+$log = Join-Path $repo "target\$Label.txt"
 
 Get-Process kvarcdpi -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
