@@ -148,10 +148,7 @@ fn remove_legacy_hosts_block() {
     };
     let mut cleaned = text.clone();
     let mut changed = false;
-    for (begin, end) in [
-        (HOSTS_BEGIN, HOSTS_END),
-        (OLD_HOSTS_BEGIN, OLD_HOSTS_END),
-    ] {
+    for (begin, end) in [(HOSTS_BEGIN, HOSTS_END), (OLD_HOSTS_BEGIN, OLD_HOSTS_END)] {
         if let Some(next) = strip_marked_block(&cleaned, begin, end) {
             cleaned = next;
             changed = true;
@@ -465,12 +462,11 @@ impl Engine {
             let flows = Arc::clone(&flows);
             let pending = Arc::clone(&pending);
             let cfg = cfg.clone();
-            if let Ok(t) =
-                thread::Builder::new()
-                    .name("kvarcdpi-engine".to_string())
-                    .spawn(move || unsafe {
-                        run_loop(handle, cfg, stop, stats, flows, pending, dns_tx)
-                    })
+            if let Ok(t) = thread::Builder::new()
+                .name("kvarcdpi-engine".to_string())
+                .spawn(move || unsafe {
+                    run_loop(handle, cfg, stop, stats, flows, pending, dns_tx)
+                })
             {
                 threads.push(t);
             }

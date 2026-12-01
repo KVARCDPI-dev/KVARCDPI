@@ -8,9 +8,9 @@ use std::{
     time::Duration,
 };
 
+use eframe::egui::{self, Color32, RichText, Stroke, StrokeKind};
 use kvarcdpi_core::config::{Config, Strategy};
 use kvarcdpi_engine::{run_url_check, Engine, UrlCheckReport};
-use eframe::egui::{self, Color32, RichText, Stroke, StrokeKind};
 use windows_sys::Win32::{
     Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
     System::Threading::CreateMutexW,
@@ -88,6 +88,7 @@ impl Page {
 }
 
 /// Снимок статистики движка для панели на главной.
+#[derive(Default)]
 struct LiveStats {
     packets: u64,
     split: u64,
@@ -95,19 +96,6 @@ struct LiveStats {
     dropped: u64,
     uptime: u64,
     pps: u64,
-}
-
-impl Default for LiveStats {
-    fn default() -> Self {
-        Self {
-            packets: 0,
-            split: 0,
-            dns: 0,
-            dropped: 0,
-            uptime: 0,
-            pps: 0,
-        }
-    }
 }
 
 struct App {
@@ -245,7 +233,7 @@ impl App {
                 dns: s.dns_ok + s.dns_cached,
                 dropped: s.dropped,
                 uptime: secs,
-                pps: if secs > 0 { s.packets / secs } else { 0 },
+                pps: s.packets.checked_div(secs).unwrap_or(0),
             };
         }
     }
